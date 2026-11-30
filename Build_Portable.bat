@@ -14,7 +14,7 @@ if not exist "%SRC_FILE%" (
     exit /b 1
 )
 
-echo [2/4] Dang kiem tra Python, PyInstaller va Icon...
+echo [2/4] Dang kiem tra Python, PyInstaller, Icon va Splash Loading...
 set "PY_CMD="
 python --version >nul 2>&1 && set "PY_CMD=python"
 if "%PY_CMD%"=="" py --version >nul 2>&1 && set "PY_CMD=py"
@@ -26,16 +26,10 @@ if "%PY_CMD%"=="" (
 
 %PY_CMD% -m PyInstaller --version >nul 2>&1 || %PY_CMD% -m pip install pyinstaller
 %PY_CMD% -c "import pefile" >nul 2>&1 || %PY_CMD% -m pip install pefile
+%PY_CMD% -c "import PIL" >nul 2>&1 || %PY_CMD% -m pip install pillow
 
 if exist "logo.png" (
-    %PY_CMD% -c "import PIL" >nul 2>&1 || %PY_CMD% -m pip install pillow
     %PY_CMD% -c "from PIL import Image; img=Image.open('logo.png').convert('RGBA'); img.save('app_icon.ico', format='ICO', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
-)
-
-set "ICON_ARGS="
-if exist "app_icon.ico" (
-    set "ICON_ARGS=--icon "app_icon.ico" --add-data "app_icon.ico;.""
-    if exist "logo.png" set "ICON_ARGS=%ICON_ARGS% --add-data "logo.png;.""
 )
 
 for /f "tokens=2 delims==" %%V in ('findstr /b /c:"APP_VERSION =" "%SRC_FILE%"') do set "RAW_VER=%%V"
@@ -43,6 +37,18 @@ set "CLEAN_VER=%RAW_VER:"=%"
 set "CLEAN_VER=%CLEAN_VER: =%"
 set "VER_COMMA=%CLEAN_VER:.=,%,0"
 set "APP_EXE_NAME=%BASE_NAME%_v%CLEAN_VER%"
+
+rem Tao anh Splash Loading hien thi ngay lap tuc khi bam mo file .exe
+%PY_CMD% -c "from PIL import Image, ImageDraw; img=Image.new('RGB',(440,130),'#0f172a'); d=ImageDraw.Draw(img); d.rectangle([0,0,439,129],outline='#38bdf8',width=2); d.rectangle([0,0,439,6],fill='#2563eb'); d.text((28,32),'USB-A.UTO-B.ACKUP-IT  v%CLEAN_VER%',fill='#38bdf8'); d.text((28,64),'Dang khoi dong ung dung, vui long cho giay lat...',fill='#f8fafc'); d.text((28,92),'by ANH BAO IT 3NN',fill='#94a3b8'); img.save('splash_loading.png')" >nul 2>&1
+
+set "ICON_ARGS="
+if exist "app_icon.ico" (
+    set "ICON_ARGS=--icon "app_icon.ico" --add-data "app_icon.ico;.""
+    if exist "logo.png" set "ICON_ARGS=%ICON_ARGS% --add-data "logo.png;.""
+)
+if exist "splash_loading.png" (
+    set "ICON_ARGS=%ICON_ARGS% --splash "splash_loading.png""
+)
 
 for /f "delims=" %%D in ('powershell -NoProfile -Command "Get-Date -Format 'dd/MM/yyyy HH:mm'"') do set "BUILD_DATE=%%D"
 
@@ -87,7 +93,7 @@ echo }
 ) > "Release_Portable\version.json"
 
 rmdir /s /q build dist 2>nul
-del /q "%APP_EXE_NAME%.spec" version_info.txt 2>nul
+del /q "%APP_EXE_NAME%.spec" version_info.txt splash_loading.png 2>nul
 
 echo ========================================================
 echo  [THANH CONG] Da xuat du 2 file trong Release_Portable:

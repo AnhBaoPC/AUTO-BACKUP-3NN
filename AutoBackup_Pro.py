@@ -13,10 +13,16 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
+try:
+    import pyi_splash
+    pyi_splash.update_text("Đang tải giao diện...")
+except Exception:
+    pyi_splash = None
+
 if os.name == "nt":
     try:
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AnhBaoIT3NN.USBAUTOBACKUPIT.App.260")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AnhBaoIT3NN.USBAUTOBACKUPIT.App.270")
     except Exception:
         pass
 
@@ -24,15 +30,13 @@ if os.name == "nt":
 # CẤU HÌNH PHIÊN BẢN & REPO GITHUB CHÍNH THỨC
 # ==============================================================================
 APP_NAME = "USB-A.UTO-B.ACKUP-IT"
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.7.0"
 AUTHOR_TAG = "by ANH BAO IT 3NN"
 
 GITHUB_REPO = "AnhBaoPC/AUTO-BACKUP-3NN"
 DEFAULT_UPDATE_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json"
 
-DEFAULT_BLOCKED_EXTS = [".dll", ".sys", ".tmp", ".bak", ".lnk", ".msi", ".cab"]
-
-# Danh mục toàn bộ đuôi file thường không cần sao lưu để người dùng tích chọn nhanh
+# Danh mục toàn bộ đuôi file không cần sao lưu (Mặc định nạp tất cả khi mở lần đầu)
 EXT_CATALOG_GROUPS = [
     ("Hệ thống & Cài đặt", [
         ".dll", ".sys", ".drv", ".ocx", ".cpl", ".msi", ".cab", ".msp", ".msu", ".inf", ".cat"
@@ -61,26 +65,30 @@ LANG_TEXT = {
         "subtitle": "Sao lưu dữ liệu nhanh chóng, an toàn",
         "nav_home": "🏠  Trang chủ",
         "nav_exts": "🚫  Đuôi file cấm",
+        "nav_logs": "📋  Lịch sử & Log",
         "nav_guide": "📖  Hướng dẫn",
         "nav_update": "🔄  Cập nhật",
         "btn_open_log": "📄 Mở File Log",
         "btn_open_err": "⚠️ Mở Log Lỗi",
         "btn_open_dest": "📂 Mở Thư Mục Đã Lưu",
+        "btn_goto_logs": "📋 Chi tiết Log ➔",
         "lbl_src": "THƯ MỤC / Ổ ĐĨA NGUỒN (BẮT BUỘC)",
         "lbl_dest": "THƯ MỤC ĐÍCH TRÊN Ổ DI ĐỘNG (BẮT BUỘC)",
         "lbl_pc": "TÊN MÁY / NHÂN VIÊN",
         "btn_browse": "Chọn...",
         "dest_preview_empty": "📁 Lưu kèm tên máy: <Chưa chọn thư mục đích> \\ {pc}",
         "dest_preview_val": "📁 Lưu kèm tên máy: {path}",
-        "ext_pill_summary": "🚫 Lọc đuôi file: Đang chặn {active} đuôi (Tắt tạm: {paused}) — Bấm để quản lý ➔",
         "ext_tab_title": "QUẢN LÝ ĐUÔI FILE KHÔNG CHO PHÉP SAO LƯU",
-        "ext_tab_sub": "Tích chọn = Chặn không sao lưu  |  Bỏ tích = Tắt chặn tạm thời (vẫn giữ lại trong danh sách)  |  Bấm [✕] = Xóa hẳn",
+        "ext_tab_sub": "Tích chọn = Chặn sao lưu  |  Bỏ tích = Tắt tạm thời  |  Mọi thay đổi tự động nhớ khi mở lại phần mềm",
         "btn_add_ext": "+ Thêm đuôi",
         "btn_check_all": "✅ Tích bật tất cả",
         "btn_uncheck_all": "⏸ Bỏ tích tất cả (Tắt tạm)",
-        "btn_load_catalog": "📋 Nạp đủ bộ đuôi mẫu",
-        "btn_save_ext": "💾 Lưu file JSON",
-        "btn_load_ext": "📂 Nạp file JSON",
+        "btn_load_catalog": "📋 Nạp tất cả đuôi mẫu",
+        "btn_save_temp": "💾 Lưu tạm (Nhớ trên máy)",
+        "btn_export_file": "📤 Xuất thành file",
+        "btn_load_ext": "📂 Nạp từ file",
+        "log_tab_title": "LỊCH SỬ CÁC ĐỢT BACKUP & NHẬT KÝ CHI TIẾT",
+        "log_tab_sub": "Chọn tên file đợt backup bên dưới để mở File Log, kiểm tra Log Lỗi hoặc mở Thư mục đã lưu",
         "chk_overwrite_all": "Ghi đè tất cả file (kể cả file chưa thay đổi)",
         "safe_badge_smart": "🛡️ MẶC ĐỊNH: CHÉP FILE MỚI & GHI ĐÈ FILE CÓ SỬA ĐỔI — KHÔNG XÓA FILE ĐÍCH",
         "safe_badge_all": "⚠️ CHẾ ĐỘ GHI ĐÈ TẤT CẢ: GHI ĐÈ TOÀN BỘ 100% FILE TỪ NGUỒN SANG ĐÍCH",
@@ -104,7 +112,7 @@ LANG_TEXT = {
         "status_copying": "Đang sao lưu ({pct}%): {copied}/{total} file ({size_done} / {size_total})",
         "status_paused": "⏸ ĐANG TẠM DỪNG ({pct}%) — Bấm 'TIẾP TỤC CHÉP' để sao lưu tiếp...",
         "status_done_ok": "✅ HOÀN TẤT THÀNH CÔNG 100% lúc {time} | Đã chép: {new}/{total} file ({size_done})",
-        "status_done_err": "⚠️ HOÀN TẤT (CÓ {err} LỖI) lúc {time} | Chép thành công: {new} file | Bấm 'Mở Log Lỗi' để kiểm tra!",
+        "status_done_err": "⚠️ HOÀN TẤT (CÓ {err} LỖI) lúc {time} | Chép thành công: {new} file | Bấm 'Chi tiết Log' để kiểm tra!",
         "status_stopped": "■ ĐÃ DỪNG KHẨN CẤP lúc {time} | Đã lưu an toàn {new} file trước khi ngắt.",
         "col_file": "Tên File / Thư Mục (Đầy đủ đuôi mở rộng)",
         "col_size": "Dung lượng",
@@ -118,8 +126,8 @@ LANG_TEXT = {
         "err_missing_msg": "Bạn phải chọn đầy đủ cả [Thư mục / Ổ đĩa Nguồn] và [Thư mục Đích] trước khi bắt đầu sao lưu!",
         "err_no_src": "Thư mục hoặc ổ đĩa Nguồn không tồn tại. Vui lòng chọn lại!",
         "err_same_path": "Thư mục Đích không được trùng hoặc nằm bên trong Thư mục Nguồn!",
-        "ext_saved_title": "Đã lưu danh sách đuôi cấm chép",
-        "ext_saved_msg": "Đã lưu {active} đuôi đang chặn (và {paused} đuôi tắt tạm) vào file:\n{path}",
+        "ext_saved_title": "Đã xuất danh sách đuôi cấm",
+        "ext_saved_msg": "Đã xuất {active} đuôi đang chặn (và {paused} đuôi tắt tạm) thành file:\n{path}",
         "no_err_title": "Không có lỗi phát sinh",
         "no_err_msg": "Đợt backup này đã hoàn tất THÀNH CÔNG 100%, không có file hay thư mục nào bị lỗi!",
         "update_latest_title": "Đã là bản mới nhất",
@@ -140,47 +148,48 @@ LANG_TEXT = {
         "guide_title": f"HƯỚNG DẪN SỬ DỤNG & CẬP NHẬT {APP_NAME}",
         "guide_content": (
             "I. QUY TRÌNH SAO LƯU & ĐỐI CHIẾU LỊCH SỬ ĐỢT BACKUP\n"
-            "1. Chọn Nguồn & Đích: Phần mềm tự gắn thêm Tên Máy vào thư mục đích và tự động nạp lại toàn bộ các đợt backup cũ từ thư mục _LOGS vào danh sách 'Đợt backup:'.\n"
-            "2. Chế độ mặc định & Ghi đè tất cả:\n"
-            "   • Mặc định (Không tích): Tự chép file mới VÀ ghi đè file cũ có chỉnh sửa hoặc thay đổi dung lượng.\n"
-            "   • Khi tích [Ghi đè tất cả file]: Ép chép đè toàn bộ 100% file từ nguồn sang đích.\n"
+            "1. Chọn Nguồn & Đích: Phần mềm tự gắn thêm Tên Máy vào thư mục đích và tự nạp lại toàn bộ các đợt backup cũ từ thư mục _LOGS theo tên file chuẩn (VD: LOG_THANH-CONG_ANHBAO-PC_2026-11-30_22-08-20).\n"
+            "2. Tab [Lịch sử & Log]: Xem trước trực tiếp nội dung file log, mở File Log bằng Notepad, mở Log Lỗi hoặc mở Thư mục đã lưu.\n"
             "3. Tab [Đuôi file cấm]:\n"
-            "   • Tích vào ô vuông để chặn sao lưu đuôi đó; bỏ tích để tắt tạm thời mà không cần xóa.\n"
-            "   • Bấm [Lưu file JSON] để dùng chung cấu hình cho mọi máy tính khác.\n\n"
+            "   • Mặc định nạp tất cả các đuôi hệ thống/rác thường gặp. Tích chọn để chặn, bỏ tích để tắt tạm thời.\n"
+            "   • Mọi thay đổi được tự động nhớ trên máy (không tạo file rác cạnh file .exe). Bấm [Xuất thành file] nếu muốn chép cấu hình sang máy khác.\n\n"
             "II. CÁCH ĐÓNG GÓI & UP LÊN GITHUB ĐỂ TỰ CẬP NHẬT KHÔNG LỖI\n"
             f"Kho GitHub: https://github.com/{GITHUB_REPO}\n"
-            "• Bước 1: Tăng số APP_VERSION ở đầu file AutoBackup_Pro.py (VD: \"2.6.0\" -> \"2.7.0\") rồi bấm Ctrl + S.\n"
+            "• Bước 1: Tăng số APP_VERSION ở đầu file AutoBackup_Pro.py (VD: \"2.7.0\" -> \"2.8.0\") rồi bấm Ctrl + S.\n"
             f"• Bước 2: Chạy Build_Portable.bat -> Thư mục Release_Portable sẽ xuất ra đúng 2 file:\n"
-            f"     1) {APP_NAME}_v2.7.0.exe  (tên file có kèm số phiên bản)\n"
+            f"     1) {APP_NAME}_v2.8.0.exe  (tên file có kèm số phiên bản)\n"
             "     2) version.json  (đã tự ghi sẵn số phiên bản, ngày giờ build và link tải đúng tên file mới)\n"
-            "• Bước 3: Lên GitHub -> [Add file] -> [Upload files] -> kéo thả ĐỒNG THỜI cả 2 file trên -> bấm [Commit changes].\n"
-            "  (Lưu ý: Nếu file .exe nặng hơn 25 MB, hãy đăng vào mục Releases của GitHub rồi dán link tải vào exe_url trong version.json)."
+            "• Bước 3: Lên GitHub -> [Add file] -> [Upload files] -> kéo thả ĐỒNG THỜI cả 2 file trên -> bấm [Commit changes]."
         )
     },
     "EN": {
         "subtitle": "Fast & safe incremental data backup",
         "nav_home": "🏠  Dashboard",
         "nav_exts": "🚫  Blocked Exts",
+        "nav_logs": "📋  History & Logs",
         "nav_guide": "📖  User Guide",
         "nav_update": "🔄  Update",
         "btn_open_log": "📄 Open Full Log",
         "btn_open_err": "⚠️ Error Log",
         "btn_open_dest": "📂 Open Saved Folder",
+        "btn_goto_logs": "📋 View Logs ➔",
         "lbl_src": "SOURCE DRIVE / FOLDER (REQUIRED)",
         "lbl_dest": "PORTABLE DESTINATION FOLDER (REQUIRED)",
         "lbl_pc": "COMPUTER / STAFF TAG",
         "btn_browse": "Browse...",
         "dest_preview_empty": "📁 Destination with PC tag: <Select destination> \\ {pc}",
         "dest_preview_val": "📁 Destination with PC tag: {path}",
-        "ext_pill_summary": "🚫 Extension Filter: {active} blocked ({paused} paused) — Click to configure ➔",
         "ext_tab_title": "BLOCKED FILE EXTENSIONS MANAGER",
-        "ext_tab_sub": "Checked = Block from backup  |  Unchecked = Temporarily disabled (kept in list)  |  [✕] = Delete",
+        "ext_tab_sub": "Checked = Block from backup  |  Unchecked = Temporarily paused  |  All states auto-save without cluttering .exe folder",
         "btn_add_ext": "+ Add Ext",
         "btn_check_all": "✅ Enable All",
-        "btn_uncheck_all": "⏸ Uncheck All (Pause Filter)",
-        "btn_load_catalog": "📋 Load Full Preset List",
-        "btn_save_ext": "💾 Save JSON",
-        "btn_load_ext": "📂 Load JSON",
+        "btn_uncheck_all": "⏸ Uncheck All (Pause)",
+        "btn_load_catalog": "📋 Load All Presets",
+        "btn_save_temp": "💾 Save Temp (Remember)",
+        "btn_export_file": "📤 Export to File",
+        "btn_load_ext": "📂 Import File",
+        "log_tab_title": "BACKUP SESSIONS HISTORY & LOG VIEWER",
+        "log_tab_sub": "Select a backup session file below to inspect its log, view errors, or open the saved destination folder",
         "chk_overwrite_all": "Overwrite all files (including unchanged files)",
         "safe_badge_smart": "🛡️ DEFAULT: APPEND NEW & OVERWRITE MODIFIED FILES — NEVER DELETE DESTINATION",
         "safe_badge_all": "⚠️ FORCE OVERWRITE ALL: OVERWRITING 100% OF FILES FROM SOURCE TO DESTINATION",
@@ -204,7 +213,7 @@ LANG_TEXT = {
         "status_copying": "Backing up ({pct}%): {copied}/{total} files ({size_done} / {size_total})",
         "status_paused": "⏸ PAUSED ({pct}%) — Click 'RESUME COPY' to continue...",
         "status_done_ok": "✅ COMPLETED 100% SUCCESS at {time} | Copied: {new}/{total} files ({size_done})",
-        "status_done_err": "⚠️ COMPLETED WITH {err} ERRORS at {time} | Copied: {new} | Check 'Error Log'!",
+        "status_done_err": "⚠️ COMPLETED WITH {err} ERRORS at {time} | Copied: {new} | Click 'View Logs' to inspect!",
         "status_stopped": "■ EMERGENCY STOPPED at {time} | Safely saved {new} files before aborting.",
         "col_file": "File / Folder Name (With Extension)",
         "col_size": "Size",
@@ -218,8 +227,8 @@ LANG_TEXT = {
         "err_missing_msg": "Please select both [Source Drive/Folder] and [Destination Folder] before starting!",
         "err_no_src": "Source drive or folder does not exist. Please check again!",
         "err_same_path": "Destination folder cannot be the same as or inside the Source folder!",
-        "ext_saved_title": "Blocked Extensions Saved",
-        "ext_saved_msg": "Saved {active} active blocked extensions ({paused} temporarily paused) to:\n{path}",
+        "ext_saved_title": "Blocked Extensions Exported",
+        "ext_saved_msg": "Exported {active} active blocked extensions ({paused} paused) to:\n{path}",
         "no_err_title": "No Errors Recorded",
         "no_err_msg": "This backup session completed with 100% SUCCESS and zero errors!",
         "update_latest_title": "Up to Date",
@@ -239,9 +248,9 @@ LANG_TEXT = {
         "btn_close": "Close",
         "guide_title": f"{APP_NAME} USER GUIDE",
         "guide_content": (
-            "1. Default Mode: Copies new files and overwrites modified/resized files; skips identical files.\n"
-            "2. Blocked Exts Tab: Check to block an extension, uncheck to temporarily pause blocking without deleting it.\n"
-            "3. Versioned Updates: Run Build_Portable.bat and upload both the versioned .exe and version.json to GitHub."
+            "1. Zero Clutter: Settings are stored in Windows AppData so no extra files appear next to the .exe.\n"
+            "2. History & Logs Tab: View full backup log filenames (LOG_THANH-CONG_...), inspect logs, or open saved folders.\n"
+            "3. Blocked Exts Tab: Loads all presets by default, remembers check states across restarts, and lets you export to JSON."
         )
     }
 }
@@ -309,6 +318,14 @@ def get_app_dir() -> str:
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
+
+
+def get_internal_storage_dir() -> str:
+    """Lưu cấu hình nội bộ trong AppData của Windows để không sinh file rác cạnh file .exe."""
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or tempfile.gettempdir()
+    target = os.path.join(base, "ANH_BAO_IT_3NN", "USB-AUTO-BACKUP-IT")
+    os.makedirs(target, exist_ok=True)
+    return target
 
 
 def get_resource_path(filename: str) -> str:
@@ -612,9 +629,12 @@ class AutoBackupProApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.app_dir = get_app_dir()
+        self.storage_dir = get_internal_storage_dir()
         self.usb_root = os.path.splitdrive(self.app_dir)[0] or "E:"
-        self.config_path = os.path.join(self.app_dir, "backup_config.json")
-        self.blocked_ext_path = os.path.join(self.app_dir, "blocked_extensions.json")
+
+        # Lưu cấu hình & trạng thái đuôi file vào AppData nội bộ -> KHÔNG tạo file rác cạnh file .exe
+        self.config_path = os.path.join(self.storage_dir, "backup_config.json")
+        self.blocked_ext_path = os.path.join(self.storage_dir, "blocked_extensions.json")
 
         self.config = self._load_config()
         self.lang = self.config.get("language", "VN")
@@ -628,7 +648,7 @@ class AutoBackupProApp:
         # Mặc định (False): Chép file mới + Ghi đè file sửa đổi. Khi tích (True): Ghi đè TẤT CẢ file.
         self.overwrite_all_var = tk.BooleanVar(value=False)
 
-        # Trạng thái danh sách đuôi file: { ".dll": True (chặn), ".log": False (tắt tạm) }
+        # Trạng thái danh sách đuôi file: Mặc định nạp tất cả & tự nhớ chính xác từng ô đã tích
         self.ext_states: dict[str, bool] = self._load_extension_states()
         self.ext_check_vars: dict[str, tk.BooleanVar] = {}
 
@@ -658,18 +678,30 @@ class AutoBackupProApp:
         self.records: list[tuple[str, str, str, str, str]] = []
         self.session_info: dict[str, dict] = {}
         self.selected_session = tk.StringVar(value="")
+        self.selected_session.trace_add("write", lambda *_: self._refresh_log_preview_pane())
         self.latest_saved_dir = ""
 
-        self.root.geometry("1140x760")
-        self.root.minsize(1000, 690)
+        self.root.geometry("1140x755")
+        self.root.minsize(1000, 680)
         self._build_ui()
 
-        # Tự nạp lại tất cả các đợt backup cũ từ thư mục _LOGS của ổ đích
+        # Đóng màn hình Loading ngay sau khi giao diện đã dựng xong
+        if pyi_splash is not None:
+            try:
+                pyi_splash.close()
+            except Exception:
+                pass
+
+        # Quét lịch sử _LOGS trên luồng nền để không gây khựng/treo nhẹ lúc khởi động
         if self.dest_var.get().strip():
-            self._scan_existing_logs(self.dest_var.get().strip())
+            threading.Thread(
+                target=self._scan_existing_logs,
+                args=(self.dest_var.get().strip(),),
+                daemon=True
+            ).start()
 
         if self.config.get("auto_check_update", True):
-            self.root.after(1200, lambda: self.check_for_updates(silent=True))
+            self.root.after(1500, lambda: self.check_for_updates(silent=True))
 
     def _load_config(self) -> dict:
         cfg = {
@@ -712,31 +744,36 @@ class AutoBackupProApp:
 
     def _load_extension_states(self, custom_file: str = "") -> dict[str, bool]:
         target_file = custom_file or self.blocked_ext_path
-        states: dict[str, bool] = {}
         if os.path.exists(target_file):
             try:
                 with open(target_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
+                    states: dict[str, bool] = {}
                     if isinstance(data, dict):
-                        for ext in parse_extensions(", ".join(data.get("blocked_extensions", []))):
-                            states[ext] = True
-                        for ext in parse_extensions(", ".join(data.get("disabled_extensions", []))):
-                            if ext not in states:
-                                states[ext] = False
-                        if states:
+                        if "ext_states" in data and isinstance(data["ext_states"], dict):
+                            for raw_k, val in data["ext_states"].items():
+                                ext = normalize_single_ext(raw_k)
+                                if ext:
+                                    states[ext] = bool(val)
+                            return states
+                        if "blocked_extensions" in data or "disabled_extensions" in data:
+                            for ext in parse_extensions(", ".join(data.get("blocked_extensions", []))):
+                                states[ext] = True
+                            for ext in parse_extensions(", ".join(data.get("disabled_extensions", []))):
+                                if ext not in states:
+                                    states[ext] = False
                             return states
                     elif isinstance(data, list):
                         for ext in parse_extensions(", ".join(data)):
                             states[ext] = True
-                        if states:
-                            return states
+                        return states
             except Exception:
                 pass
 
-        for ext in DEFAULT_BLOCKED_EXTS:
-            states[ext] = True
-        self._write_extension_states_file(states, self.blocked_ext_path)
-        return states
+        # Lần đầu khởi động: mặc định nạp TẤT CẢ các đuôi mẫu
+        default_states = {ext: True for ext in ALL_CATALOG_EXTS}
+        self._write_extension_states_file(default_states, self.blocked_ext_path)
+        return default_states
 
     def _write_extension_states_file(self, states: dict[str, bool], file_path: str):
         active_list = [ext for ext, enabled in states.items() if enabled]
@@ -744,7 +781,8 @@ class AutoBackupProApp:
         payload = {
             "app": f"{APP_NAME} {AUTHOR_TAG}",
             "updated_at": datetime.datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
-            "description": "Danh sach duoi file chan sao luu (blocked_extensions = dang chan, disabled_extensions = tat tam thoi)",
+            "description": "Trang thai duoi file chan sao luu (ext_states luu chinh xac tung o tich)",
+            "ext_states": states,
             "blocked_extensions": active_list,
             "disabled_extensions": paused_list
         }
@@ -762,13 +800,12 @@ class AutoBackupProApp:
 
     def _update_ext_summary_badges(self):
         active_cnt = len(self._get_active_blocked_exts())
-        paused_cnt = len(self._get_paused_blocked_exts())
-        if hasattr(self, "lbl_ext_pill"):
-            self.lbl_ext_pill.config(
-                text=self.tr("ext_pill_summary").format(active=active_cnt, paused=paused_cnt)
-            )
         if hasattr(self, "btn_nav_exts"):
             self.btn_nav_exts.config(text=f"{self.tr('nav_exts')} ({active_cnt})")
+
+    def _set_ext_status_flash(self, msg: str):
+        if hasattr(self, "lbl_ext_flash") and self.lbl_ext_flash.winfo_exists():
+            self.lbl_ext_flash.config(text=msg, fg=self.th["green"])
 
     def _render_ext_manager_grid(self):
         if not hasattr(self, "ext_grid_inner"):
@@ -795,12 +832,17 @@ class AutoBackupProApp:
                 fg=th["accent_cyan"], bg=th["card"], anchor="w"
             ).pack(fill="x", pady=(0, 6))
 
+            cells_wrap = tk.Frame(grp, bg=th["card"])
+            cells_wrap.pack(fill="x")
+
             cols = 5
+            for c in range(cols):
+                cells_wrap.columnconfigure(c, weight=1, uniform="ext_col")
+
             for idx, ext in enumerate(ext_items):
                 r, c = divmod(idx, cols)
-                cell = tk.Frame(grp, bg=th["input_bg"], padx=8, pady=4)
+                cell = tk.Frame(cells_wrap, bg=th["input_bg"], padx=8, pady=4)
                 cell.grid(row=r, column=c, sticky="ew", padx=4, pady=3)
-                grp.columnconfigure(c, weight=1, uniform="ext_col")
 
                 var = tk.BooleanVar(value=self.ext_states.get(ext, True))
                 self.ext_check_vars[ext] = var
@@ -840,12 +882,15 @@ class AutoBackupProApp:
         self.ext_states[ext] = bool(is_checked)
         self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
         self._render_ext_manager_grid()
+        ts = datetime.datetime.now().strftime("%H:%M:%S")
+        self._set_ext_status_flash(f"✔ Đã tự lưu tạm trạng thái ({ts}) — Tự nhớ khi mở lại phần mềm")
 
     def _delete_ext_from_manager(self, ext: str):
         if ext in self.ext_states:
             del self.ext_states[ext]
             self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
             self._render_ext_manager_grid()
+            self._set_ext_status_flash(f"✔ Đã xóa đuôi {ext} và lưu tạm trạng thái")
 
     def _add_ext_from_manager(self):
         raw = self.new_ext_var.get().strip()
@@ -861,12 +906,14 @@ class AutoBackupProApp:
         if changed:
             self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
             self._render_ext_manager_grid()
+            self._set_ext_status_flash("✔ Đã thêm đuôi mới và lưu tạm trạng thái")
 
     def _toggle_all_exts(self, state_val: bool):
         for ext in list(self.ext_states.keys()):
             self.ext_states[ext] = state_val
         self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
         self._render_ext_manager_grid()
+        self._set_ext_status_flash("✔ Đã cập nhật và lưu tạm trạng thái toàn bộ đuôi file")
 
     def _populate_full_preset_exts(self):
         for ext in ALL_CATALOG_EXTS:
@@ -874,16 +921,36 @@ class AutoBackupProApp:
                 self.ext_states[ext] = True
         self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
         self._render_ext_manager_grid()
+        self._set_ext_status_flash(f"✔ Đã nạp đủ {len(ALL_CATALOG_EXTS)} đuôi file mẫu")
 
-    def _save_blocked_ext_ui(self):
+    def _save_temp_ext_ui(self):
         self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
+        active_cnt = len(self._get_active_blocked_exts())
+        paused_cnt = len(self._get_paused_blocked_exts())
+        ts = datetime.datetime.now().strftime("%H:%M:%S")
+        self._set_ext_status_flash(
+            f"✅ Đã lưu tạm lúc {ts}: {active_cnt} đuôi đang chặn, {paused_cnt} đuôi tắt tạm (Tự nhớ khi mở lại phần mềm, không tạo file rác)"
+        )
+
+    def _export_blocked_ext_file_ui(self):
+        default_name = f"blocked_extensions_{datetime.datetime.now().strftime('%Y-%m-%d')}.json"
+        save_path = filedialog.asksaveasfilename(
+            initialdir=self.app_dir,
+            initialfile=default_name,
+            title="Xuất danh sách đuôi cấm thành file JSON",
+            defaultextension=".json",
+            filetypes=[("JSON Config", "*.json"), ("All Files", "*.*")]
+        )
+        if not save_path:
+            return
+        self._write_extension_states_file(self.ext_states, save_path)
         CustomModal(
             self.root, self.th,
             self.tr("ext_saved_title"),
             self.tr("ext_saved_msg").format(
                 active=len(self._get_active_blocked_exts()),
                 paused=len(self._get_paused_blocked_exts()),
-                path=self.blocked_ext_path
+                path=save_path
             ),
             ok_text=self.tr("btn_close")
         )
@@ -891,7 +958,7 @@ class AutoBackupProApp:
     def _load_blocked_ext_ui(self):
         chosen = filedialog.askopenfilename(
             initialdir=self.app_dir,
-            title="Chọn file cấu hình đuôi cấm chép (blocked_extensions.json)",
+            title="Chọn file cấu hình đuôi cấm chép (.json / .txt)",
             filetypes=[("JSON Config", "*.json"), ("Text File", "*.txt"), ("All Files", "*.*")]
         )
         if not chosen:
@@ -904,21 +971,12 @@ class AutoBackupProApp:
                     self.ext_states = {e: True for e in parse_extensions(f.read())}
             self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
             self._render_ext_manager_grid()
-            CustomModal(
-                self.root, self.th,
-                self.tr("ext_saved_title"),
-                self.tr("ext_saved_msg").format(
-                    active=len(self._get_active_blocked_exts()),
-                    paused=len(self._get_paused_blocked_exts()),
-                    path=self.blocked_ext_path
-                ),
-                ok_text=self.tr("btn_close")
-            )
+            self._set_ext_status_flash(f"✅ Đã nạp và nhớ cấu hình từ file: {os.path.basename(chosen)}")
         except Exception as e:
             CustomModal(self.root, self.th, "Lỗi nạp file", str(e), ok_text=self.tr("btn_close"))
 
     # ==========================================================================
-    # TỰ QUÉT & NẠP TOÀN BỘ LỊCH SỬ ĐỢT BACKUP TỪ THƯ MỤC _LOGS
+    # TỰ QUÉT & NẠP TOÀN BỘ LỊCH SỬ ĐỢT BACKUP TỪ THƯ MỤC _LOGS (CHẠY NỀN)
     # ==========================================================================
     def _scan_existing_logs(self, dest_root: str):
         if not dest_root:
@@ -933,21 +991,13 @@ class AutoBackupProApp:
                 m = re.match(r"^LOG_(THANH-CONG|CO-LOI|DUNG-KHAN-CAP)_(.+?)_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})\.txt$", fname)
                 if not m:
                     continue
-                slug, pc_tag, stamp = m.groups()
-                dt_obj = datetime.datetime.strptime(stamp, "%Y-%m-%d_%H-%M-%S")
-                time_label = dt_obj.strftime("%d/%m/%Y %H:%M:%S")
+                _, pc_tag, stamp = m.groups()
                 full_log_p = os.path.join(log_dir, fname)
                 err_log_p = os.path.join(log_dir, f"ERROR_LOG_{pc_tag}_{stamp}.txt")
                 has_err = os.path.exists(err_log_p)
 
-                if slug == "DUNG-KHAN-CAP":
-                    badge = "DỪNG KHẨN CẤP"
-                elif slug == "CO-LOI" or has_err:
-                    badge = "CÓ LỖI"
-                else:
-                    badge = "THÀNH CÔNG"
-
-                lbl = f"{time_label} [{badge}] ({pc_tag})"
+                # Giữ nguyên tên file chuẩn kèm thời gian: LOG_THANH-CONG_ANHBAO-PC_2026-11-30_22-08-20
+                lbl = os.path.splitext(fname)[0]
                 dest_saved = os.path.join(os.path.normpath(dest_root.strip()), pc_tag)
                 if not os.path.exists(dest_saved):
                     dest_saved = os.path.normpath(dest_root.strip())
@@ -965,15 +1015,41 @@ class AutoBackupProApp:
             return
 
         found_sessions.sort(key=lambda x: x[0], reverse=True)
-        for _, lbl, info in found_sessions:
-            if lbl not in self.session_info:
-                self.session_info[lbl] = info
 
-        if hasattr(self, "cb_sessions"):
+        def _apply_sessions():
+            for _, lbl, info in found_sessions:
+                if lbl not in self.session_info:
+                    self.session_info[lbl] = info
+
             vals = list(self.session_info.keys())
-            self.cb_sessions["values"] = vals
+            if hasattr(self, "cb_sessions") and self.cb_sessions.winfo_exists():
+                self.cb_sessions["values"] = vals
+            if hasattr(self, "cb_sessions_tab") and self.cb_sessions_tab.winfo_exists():
+                self.cb_sessions_tab["values"] = vals
             if vals and (not self.selected_session.get() or self.selected_session.get() not in self.session_info):
                 self.selected_session.set(vals[0])
+
+        self.root.after(0, _apply_sessions)
+
+    def _refresh_log_preview_pane(self):
+        if not hasattr(self, "txt_log_viewer") or not self.txt_log_viewer.winfo_exists():
+            return
+        sess = self.selected_session.get()
+        info = self.session_info.get(sess, {})
+        log_file = info.get("full_log", "")
+
+        self.txt_log_viewer.configure(state="normal")
+        self.txt_log_viewer.delete("1.0", "end")
+        if log_file and os.path.exists(log_file):
+            try:
+                with open(log_file, "r", encoding="utf-8") as f:
+                    content = f.read(120_000)
+                self.txt_log_viewer.insert("1.0", content)
+            except Exception as e:
+                self.txt_log_viewer.insert("1.0", f"Không thể đọc file log: {e}")
+        else:
+            self.txt_log_viewer.insert("1.0", "Chưa có dữ liệu nhật ký. Hãy chọn Thư mục Đích đã backup hoặc chạy một đợt sao lưu mới.")
+        self.txt_log_viewer.configure(state="disabled")
 
     def tr(self, key: str) -> str:
         return LANG_TEXT[self.lang].get(key, key)
@@ -997,16 +1073,21 @@ class AutoBackupProApp:
     def switch_tab(self, tab_name: str):
         self.active_tab = tab_name
         th = self.th
+        for page in (self.page_home, self.page_exts, self.page_logs):
+            page.pack_forget()
+        for btn in (self.btn_nav_home, self.btn_nav_exts, self.btn_nav_logs):
+            btn.config(bg=th["sidebar"], fg=th["fg_muted"])
+
         if tab_name == "HOME":
-            self.page_exts.pack_forget()
             self.page_home.pack(fill="both", expand=True)
             self.btn_nav_home.config(bg=th["accent"], fg="#ffffff")
-            self.btn_nav_exts.config(bg=th["sidebar"], fg=th["fg_muted"])
-        else:
-            self.page_home.pack_forget()
+        elif tab_name == "EXTS":
             self.page_exts.pack(fill="both", expand=True)
             self.btn_nav_exts.config(bg=th["accent"], fg="#ffffff")
-            self.btn_nav_home.config(bg=th["sidebar"], fg=th["fg_muted"])
+        elif tab_name == "LOGS":
+            self.page_logs.pack(fill="both", expand=True)
+            self.btn_nav_logs.config(bg=th["accent"], fg="#ffffff")
+            self._refresh_log_preview_pane()
 
     def _rebuild_ui(self):
         cur_tab = self.active_tab
@@ -1072,7 +1153,7 @@ class AutoBackupProApp:
         self._on_inputs_changed()
         dest_val = self.dest_var.get().strip()
         if dest_val and os.path.isdir(dest_val):
-            self._scan_existing_logs(dest_val)
+            threading.Thread(target=self._scan_existing_logs, args=(dest_val,), daemon=True).start()
 
     def _on_inputs_changed(self):
         if hasattr(self, "lbl_dest_preview"):
@@ -1187,8 +1268,8 @@ class AutoBackupProApp:
         shell = tk.Frame(self.root, bg=th["bg"])
         shell.pack(fill="both", expand=True)
 
-        # --- LEFT SIDEBAR (RÚT GỌN, KHÔNG LẶP LẠI NÚT MỞ LOG) ---
-        sidebar = tk.Frame(shell, bg=th["sidebar"], width=176, highlightbackground=th["card_border"], highlightthickness=1)
+        # --- LEFT SIDEBAR ---
+        sidebar = tk.Frame(shell, bg=th["sidebar"], width=182, highlightbackground=th["card_border"], highlightthickness=1)
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
 
@@ -1222,6 +1303,14 @@ class AutoBackupProApp:
             command=lambda: self.switch_tab("EXTS")
         )
         self.btn_nav_exts.pack(fill="x", pady=(0, 4))
+
+        self.btn_nav_logs = tk.Button(
+            nav_wrap, text=self.tr("nav_logs"), font=("Segoe UI", 9, "bold"),
+            bg=th["sidebar"], fg=th["fg_muted"], relief="flat", anchor="w",
+            padx=12, pady=8, cursor="hand2",
+            command=lambda: self.switch_tab("LOGS")
+        )
+        self.btn_nav_logs.pack(fill="x", pady=(0, 4))
 
         for nav_key, cmd_fn in (
             ("nav_guide", self._show_guide),
@@ -1286,12 +1375,11 @@ class AutoBackupProApp:
         create_uk_flag_button(lang_box, self.lang == "EN", th["accent_cyan"], lambda: self.switch_language("EN")).pack(side="left")
 
         # ======================================================================
-        # VIEW 1: TRANG CHỦ (DASHBOARD GỌN GÀNG)
+        # VIEW 1: TRANG CHỦ (DASHBOARD GỌN GÀNG, ĐỦ TÊN FILE ĐỢT BACKUP)
         # ======================================================================
         self.page_home = tk.Frame(main_area, bg=th["bg"])
         self.page_home.pack(fill="both", expand=True)
 
-        # ROW 1: NGUỒN -> ĐÍCH + TÊN MÁY
         cfg_grid = tk.Frame(self.page_home, bg=th["bg"])
         cfg_grid.pack(fill="x", pady=(0, 6))
         cfg_grid.columnconfigure(0, weight=4)
@@ -1342,7 +1430,7 @@ class AutoBackupProApp:
             bg=th["input_bg"], fg=th["fg"], insertbackground=th["fg"], relief="flat", bd=5
         ).pack(fill="x", pady=(4, 0))
 
-        # ROW 2: THANH CHẾ ĐỘ GHI ĐÈ + DÒNG TRẠNG THÁI ĐUÔI CẤM GỌN 1 DÒNG
+        # THANH CHẾ ĐỘ GHI ĐÈ
         is_all = self.overwrite_all_var.get()
         init_bar_bg = th["warn_bg"] if is_all else th["safe_bg"]
         init_bar_fg = th["warn_fg"] if is_all else th["safe_fg"]
@@ -1372,7 +1460,7 @@ class AutoBackupProApp:
         )
         self.chk_ovw_widget.pack(side="right")
 
-        # ROW 3: 6 THẺ SỐ LIỆU TÁCH RỜI CO GIÃN
+        # 6 THẺ SỐ LIỆU
         stats_grid = tk.Frame(self.page_home, bg=th["bg"])
         stats_grid.pack(fill="x", pady=(0, 6))
         for i in range(6):
@@ -1393,7 +1481,7 @@ class AutoBackupProApp:
 
         self.lbl_error = self._stat_card(stats_grid, 5, self.tr("stat_error"), f"{self.stat_error:,}", th["red"])
 
-        # ROW 4: THANH TIẾN TRÌNH % + NÚT ĐIỀU KHIỂN + TRUY CẬP NHANH LỊCH SỬ & LOG
+        # THANH TIẾN TRÌNH % + NÚT ĐIỀU KHIỂN + THANH CHỌN TÊN FILE ĐỢT BACKUP RỘNG RÃI
         prog_card = self._card(self.page_home, "")
         prog_card.pack(fill="x", pady=(0, 6))
 
@@ -1457,32 +1545,25 @@ class AutoBackupProApp:
         )
         self.btn_stop.pack(side="right")
 
+        # Thanh Đợt backup giãn tối đa chiều ngang để hiển thị đủ tên file LOG_THANH-CONG_ANHBAO-PC_...
         quick_bar = tk.Frame(prog_card, bg=th["input_bg"], padx=10, pady=5)
         quick_bar.pack(fill="x")
 
         tk.Label(quick_bar, text=self.tr("session_lbl"), font=("Segoe UI", 8, "bold"), fg=th["fg_muted"], bg=th["input_bg"]).pack(side="left")
-        self.cb_sessions = ttk.Combobox(quick_bar, textvariable=self.selected_session, values=list(self.session_info.keys()), state="readonly", width=36)
-        self.cb_sessions.pack(side="left", padx=8)
 
         tk.Button(
-            quick_bar, text=self.tr("btn_open_dest"), font=("Segoe UI", 8, "bold"),
-            bg=th["accent"], fg="#ffffff", relief="flat", padx=10, pady=4, cursor="hand2",
-            command=self._open_saved_folder
-        ).pack(side="right", padx=(5, 0))
+            quick_bar, text=self.tr("btn_goto_logs"), font=("Segoe UI", 8, "bold"),
+            bg=th["accent"], fg="#ffffff", relief="flat", padx=12, pady=4, cursor="hand2",
+            command=lambda: self.switch_tab("LOGS")
+        ).pack(side="right", padx=(8, 0))
 
-        tk.Button(
-            quick_bar, text=self.tr("btn_open_err"), font=("Segoe UI", 8, "bold"),
-            bg=th["btn_neutral"], fg=th["amber"], relief="flat", padx=10, pady=4, cursor="hand2",
-            command=self._open_selected_error_log
-        ).pack(side="right", padx=(5, 0))
+        self.cb_sessions = ttk.Combobox(
+            quick_bar, textvariable=self.selected_session,
+            values=list(self.session_info.keys()), state="readonly", font=("Consolas", 9, "bold")
+        )
+        self.cb_sessions.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
-        tk.Button(
-            quick_bar, text=self.tr("btn_open_log"), font=("Segoe UI", 8, "bold"),
-            bg=th["green"], fg="#ffffff", relief="flat", padx=10, pady=4, cursor="hand2",
-            command=self._open_selected_full_log
-        ).pack(side="right")
-
-        # ROW 5: BẢNG NHẬT KÝ FILE CHI TIẾT + THANH TÓM TẮT ĐUÔI CẤM BÊN DƯỚI
+        # BẢNG NHẬT KÝ FILE CHI TIẾT
         tbl_card = self._card(self.page_home, "")
         tbl_card.pack(fill="both", expand=True)
 
@@ -1517,16 +1598,6 @@ class AutoBackupProApp:
         if self.records:
             self.tree.yview_moveto(1.0)
 
-        # Dòng tóm tắt đuôi file cấm gọn gàng ở đáy Trang chủ (bấm để nhảy sang Tab Đuôi file cấm)
-        ext_footer = tk.Frame(self.page_home, bg=th["card"], padx=10, pady=4, highlightbackground=th["card_border"], highlightthickness=1)
-        ext_footer.pack(fill="x", pady=(6, 0))
-        self.lbl_ext_pill = tk.Label(
-            ext_footer, text="", font=("Segoe UI", 8, "bold"),
-            fg=th["amber"], bg=th["card"], anchor="w", cursor="hand2"
-        )
-        self.lbl_ext_pill.pack(fill="x")
-        self.lbl_ext_pill.bind("<Button-1>", lambda e: self.switch_tab("EXTS"))
-
         # ======================================================================
         # VIEW 2: TAB QUẢN LÝ ĐUÔI FILE KHÔNG CHO PHÉP SAO LƯU
         # ======================================================================
@@ -1544,53 +1615,67 @@ class AutoBackupProApp:
             font=("Segoe UI", 8), fg=th["fg_muted"], bg=th["card"], anchor="w"
         ).pack(fill="x", pady=(2, 8))
 
-        ctrl_row = tk.Frame(ext_hdr, bg=th["card"])
-        ctrl_row.pack(fill="x")
+        ctrl_row1 = tk.Frame(ext_hdr, bg=th["card"])
+        ctrl_row1.pack(fill="x", pady=(0, 6))
 
         ext_in = tk.Entry(
-            ctrl_row, textvariable=self.new_ext_var, font=("Consolas", 10, "bold"),
+            ctrl_row1, textvariable=self.new_ext_var, font=("Consolas", 10, "bold"),
             bg=th["input_bg"], fg=th["fg"], insertbackground=th["fg"], relief="flat", bd=5, width=18
         )
         ext_in.pack(side="left")
         ext_in.bind("<Return>", lambda e: self._add_ext_from_manager())
 
         tk.Button(
-            ctrl_row, text=self.tr("btn_add_ext"), font=("Segoe UI", 8, "bold"),
+            ctrl_row1, text=self.tr("btn_add_ext"), font=("Segoe UI", 8, "bold"),
             bg=th["green"], fg="#ffffff", relief="flat", padx=12, pady=5, cursor="hand2",
             command=self._add_ext_from_manager
         ).pack(side="left", padx=(6, 12))
 
         tk.Button(
-            ctrl_row, text=self.tr("btn_check_all"), font=("Segoe UI", 8, "bold"),
+            ctrl_row1, text=self.tr("btn_check_all"), font=("Segoe UI", 8, "bold"),
             bg=th["btn_neutral"], fg=th["green"], relief="flat", padx=10, pady=5, cursor="hand2",
             command=lambda: self._toggle_all_exts(True)
         ).pack(side="left", padx=(0, 6))
 
         tk.Button(
-            ctrl_row, text=self.tr("btn_uncheck_all"), font=("Segoe UI", 8, "bold"),
+            ctrl_row1, text=self.tr("btn_uncheck_all"), font=("Segoe UI", 8, "bold"),
             bg=th["btn_neutral"], fg=th["amber"], relief="flat", padx=10, pady=5, cursor="hand2",
             command=lambda: self._toggle_all_exts(False)
         ).pack(side="left", padx=(0, 6))
 
         tk.Button(
-            ctrl_row, text=self.tr("btn_load_catalog"), font=("Segoe UI", 8, "bold"),
+            ctrl_row1, text=self.tr("btn_load_catalog"), font=("Segoe UI", 8, "bold"),
             bg=th["btn_neutral"], fg=th["accent_cyan"], relief="flat", padx=10, pady=5, cursor="hand2",
             command=self._populate_full_preset_exts
         ).pack(side="left")
 
-        tk.Button(
-            ctrl_row, text=self.tr("btn_load_ext"), font=("Segoe UI", 8, "bold"),
-            bg=th["btn_neutral"], fg=th["btn_neutral_fg"], relief="flat", padx=10, pady=5, cursor="hand2",
-            command=self._load_blocked_ext_ui
-        ).pack(side="right", padx=(6, 0))
+        ctrl_row2 = tk.Frame(ext_hdr, bg=th["card"])
+        ctrl_row2.pack(fill="x")
 
         tk.Button(
-            ctrl_row, text=self.tr("btn_save_ext"), font=("Segoe UI", 8, "bold"),
+            ctrl_row2, text=self.tr("btn_save_temp"), font=("Segoe UI", 8, "bold"),
+            bg=th["green"], fg="#ffffff", relief="flat", padx=12, pady=5, cursor="hand2",
+            command=self._save_temp_ext_ui
+        ).pack(side="left", padx=(0, 6))
+
+        tk.Button(
+            ctrl_row2, text=self.tr("btn_export_file"), font=("Segoe UI", 8, "bold"),
             bg=th["accent"], fg="#ffffff", relief="flat", padx=12, pady=5, cursor="hand2",
-            command=self._save_blocked_ext_ui
-        ).pack(side="right")
+            command=self._export_blocked_ext_file_ui
+        ).pack(side="left", padx=(0, 6))
 
-        # Khung cuộn chứa danh sách phân nhóm đuôi file
+        tk.Button(
+            ctrl_row2, text=self.tr("btn_load_ext"), font=("Segoe UI", 8, "bold"),
+            bg=th["btn_neutral"], fg=th["btn_neutral_fg"], relief="flat", padx=12, pady=5, cursor="hand2",
+            command=self._load_blocked_ext_ui
+        ).pack(side="left")
+
+        self.lbl_ext_flash = tk.Label(
+            ctrl_row2, text="✔ Trạng thái tích được tự động nhớ trên máy (không sinh file rác)",
+            font=("Segoe UI", 8, "bold"), fg=th["green"], bg=th["card"], anchor="e"
+        )
+        self.lbl_ext_flash.pack(side="right", fill="x", expand=True)
+
         scroll_box = tk.Frame(self.page_exts, bg=th["bg"])
         scroll_box.pack(fill="both", expand=True)
 
@@ -1616,6 +1701,70 @@ class AutoBackupProApp:
         ext_cv.bind("<Leave>", lambda e: ext_cv.unbind_all("<MouseWheel>"))
 
         self._render_ext_manager_grid()
+
+        # ======================================================================
+        # VIEW 3: TAB LỊCH SỬ & LOG (CHỨA CỤM NÚT MỞ LOG & XEM NHANH NỘI DUNG LOG)
+        # ======================================================================
+        self.page_logs = tk.Frame(main_area, bg=th["bg"])
+
+        log_hdr = self._card(self.page_logs, "")
+        log_hdr.pack(fill="x", pady=(0, 8))
+
+        tk.Label(
+            log_hdr, text=f"📋  {self.tr('log_tab_title')}",
+            font=("Segoe UI", 12, "bold"), fg=th["accent_cyan"], bg=th["card"], anchor="w"
+        ).pack(fill="x")
+        tk.Label(
+            log_hdr, text=self.tr("log_tab_sub"),
+            font=("Segoe UI", 8), fg=th["fg_muted"], bg=th["card"], anchor="w"
+        ).pack(fill="x", pady=(2, 8))
+
+        log_sel_row = tk.Frame(log_hdr, bg=th["card"])
+        log_sel_row.pack(fill="x", pady=(0, 8))
+
+        tk.Label(log_sel_row, text=self.tr("session_lbl"), font=("Segoe UI", 9, "bold"), fg=th["fg"], bg=th["card"]).pack(side="left")
+        self.cb_sessions_tab = ttk.Combobox(
+            log_sel_row, textvariable=self.selected_session,
+            values=list(self.session_info.keys()), state="readonly", font=("Consolas", 10, "bold")
+        )
+        self.cb_sessions_tab.pack(side="left", fill="x", expand=True, padx=(8, 0))
+
+        log_btn_row = tk.Frame(log_hdr, bg=th["card"])
+        log_btn_row.pack(fill="x")
+
+        tk.Button(
+            log_btn_row, text=self.tr("btn_open_log"), font=("Segoe UI", 9, "bold"),
+            bg=th["green"], fg="#ffffff", relief="flat", padx=16, pady=6, cursor="hand2",
+            command=self._open_selected_full_log
+        ).pack(side="left", padx=(0, 8))
+
+        tk.Button(
+            log_btn_row, text=self.tr("btn_open_err"), font=("Segoe UI", 9, "bold"),
+            bg=th["btn_neutral"], fg=th["amber"], relief="flat", padx=16, pady=6, cursor="hand2",
+            command=self._open_selected_error_log
+        ).pack(side="left", padx=(0, 8))
+
+        tk.Button(
+            log_btn_row, text=self.tr("btn_open_dest"), font=("Segoe UI", 9, "bold"),
+            bg=th["accent"], fg="#ffffff", relief="flat", padx=16, pady=6, cursor="hand2",
+            command=self._open_saved_folder
+        ).pack(side="left")
+
+        log_view_card = self._card(self.page_logs, "")
+        log_view_card.pack(fill="both", expand=True)
+
+        lv_wrap = tk.Frame(log_view_card, bg=th["input_bg"])
+        lv_wrap.pack(fill="both", expand=True)
+
+        lv_sb = ttk.Scrollbar(lv_wrap, orient="vertical")
+        lv_sb.pack(side="right", fill="y")
+
+        self.txt_log_viewer = tk.Text(
+            lv_wrap, font=("Consolas", 9), bg=th["input_bg"], fg=th["fg"],
+            relief="flat", wrap="none", padx=12, pady=10, yscrollcommand=lv_sb.set
+        )
+        self.txt_log_viewer.pack(side="left", fill="both", expand=True)
+        lv_sb.config(command=self.txt_log_viewer.yview)
 
     def _card(self, parent, title: str) -> tk.Frame:
         th = self.th
@@ -2023,17 +2172,16 @@ class AutoBackupProApp:
         if self.stop_flag:
             result_slug = "DUNG-KHAN-CAP"
             result_title = "DỪNG KHẨN CẤP BỞI NGƯỜI DÙNG"
-            session_dropdown_lbl = f"{session_time_str} [DỪNG KHẨN CẤP] ({pc_tag})"
         elif self.stat_error > 0:
             result_slug = "CO-LOI"
             result_title = f"HOÀN TẤT NHƯNG CÓ {self.stat_error} FILE/THƯ MỤC LỖI"
-            session_dropdown_lbl = f"{session_time_str} [CÓ {self.stat_error} LỖI] ({pc_tag})"
         else:
             result_slug = "THANH-CONG"
             result_title = "HOÀN TẤT THÀNH CÔNG 100% (KHÔNG CÓ LỖI)"
-            session_dropdown_lbl = f"{session_time_str} [THÀNH CÔNG] ({pc_tag})"
 
-        full_log_path = os.path.join(log_dir, f"LOG_{result_slug}_{pc_tag}_{file_stamp}.txt")
+        # Tên file log & nhãn hiển thị chuẩn: LOG_THANH-CONG_ANHBAO-PC_2026-11-30_22-08-20
+        session_dropdown_lbl = f"LOG_{result_slug}_{pc_tag}_{file_stamp}"
+        full_log_path = os.path.join(log_dir, f"{session_dropdown_lbl}.txt")
         err_log_path = os.path.join(log_dir, f"ERROR_LOG_{pc_tag}_{file_stamp}.txt") if copy_errors else ""
 
         try:
@@ -2115,8 +2263,12 @@ class AutoBackupProApp:
             }
             updated_sessions.update(self.session_info)
             self.session_info = updated_sessions
+            vals = list(self.session_info.keys())
             self.selected_session.set(session_dropdown_lbl)
-            self.cb_sessions["values"] = list(self.session_info.keys())
+            self.cb_sessions["values"] = vals
+            if hasattr(self, "cb_sessions_tab"):
+                self.cb_sessions_tab["values"] = vals
+            self._refresh_log_preview_pane()
 
             can_start_now = self._has_valid_inputs()
             self.btn_start.config(
@@ -2302,7 +2454,6 @@ class AutoBackupProApp:
                             pct = (downloaded / total_size * 100.0) if total_size > 0 else 50.0
                             self.root.after(0, lambda p=pct, d=downloaded, t=total_size, s=speed: dlg.update_progress(p, d, t, s))
 
-            # Kiểm tra tính hợp lệ của file .exe tải về (tránh trường hợp tải nhầm trang HTML 404)
             with open(part_path, "rb") as chk_f:
                 magic = chk_f.read(2)
             if magic != b"MZ" or os.path.getsize(part_path) < 500_000:
@@ -2310,21 +2461,30 @@ class AutoBackupProApp:
                     os.remove(part_path)
                 except Exception:
                     pass
-                raise RuntimeError("File tải về từ GitHub không phải file .exe hợp lệ (có thể sai tên file trong version.json hoặc file chưa được commit lên nhánh main).")
+                raise RuntimeError("File tải về từ GitHub không phải file .exe hợp lệ (kiểm tra lại tên file hoặc nhánh main).")
 
             pid = os.getpid()
             bat_file = os.path.join(tempfile.gettempdir(), f"usb_backup_upd_{stamp}.bat")
 
-            # Nếu trùng tên với bản cũ thì ghi đè; nếu khác tên (v1.2 -> v2.6) thì xóa sạch file cũ và chạy file mới
             same_file = (os.path.normcase(cur_exe) == os.path.normcase(new_exe_path))
             if same_file:
                 swap_cmds = (
-                    f'move /y "{part_path}" "{cur_exe}" >nul\n'
+                    ":retry_move\n"
+                    f'move /y "{part_path}" "{cur_exe}" >nul 2>&1\n'
+                    f'if exist "{part_path}" (\n'
+                    "    timeout /t 1 /nobreak >nul\n"
+                    "    goto retry_move\n"
+                    ")\n"
                 )
             else:
                 swap_cmds = (
                     f'if exist "{new_exe_path}" del /f /q "{new_exe_path}" >nul 2>&1\n'
-                    f'move /y "{part_path}" "{new_exe_path}" >nul\n'
+                    ":retry_move\n"
+                    f'move /y "{part_path}" "{new_exe_path}" >nul 2>&1\n'
+                    f'if exist "{part_path}" (\n'
+                    "    timeout /t 1 /nobreak >nul\n"
+                    "    goto retry_move\n"
+                    ")\n"
                     f'if exist "{cur_exe}" del /f /q "{cur_exe}" >nul 2>&1\n'
                 )
 
@@ -2342,15 +2502,22 @@ class AutoBackupProApp:
                 ")\n"
                 "timeout /t 1 /nobreak >nul\n"
                 f"{swap_cmds}"
-                'set "_MEIPASS2="\n'
-                'set "PYINSTALLER_RESET_ENVIRONMENT=1"\n'
-                f'start "" "{new_exe_path}"\n'
+                f'explorer.exe "{new_exe_path}"\n'
                 'del /f /q "%~f0"\n'
             )
             with open(bat_file, "w", encoding="utf-8") as f:
                 f.write(bat_script)
 
-            subprocess.Popen(["cmd.exe", "/c", bat_file], creationflags=subprocess.CREATE_NO_WINDOW)
+            clean_env = os.environ.copy()
+            for k in list(clean_env.keys()):
+                if k.upper().startswith(("_MEIPASS", "_PYI_", "PYTHON")):
+                    clean_env.pop(k, None)
+
+            subprocess.Popen(
+                ["cmd.exe", "/c", bat_file],
+                env=clean_env,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
             self.root.after(0, self.root.destroy)
 
         except Exception as e:
