@@ -6,81 +6,112 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-# Bắt buộc Windows nhận diện icon riêng của ứng dụng trên thanh Taskbar bên dưới
 if os.name == "nt":
     try:
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AnhBaoIT3NN.USBAUTOBACKUPIT.App.240")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AnhBaoIT3NN.USBAUTOBACKUPIT.App.260")
     except Exception:
         pass
 
 # ==============================================================================
 # CẤU HÌNH PHIÊN BẢN & REPO GITHUB CHÍNH THỨC
-# (Mỗi lần sửa code, tăng số APP_VERSION lên VD: "2.4.1", "2.5.0")
 # ==============================================================================
 APP_NAME = "USB-A.UTO-B.ACKUP-IT"
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.6.0"
 AUTHOR_TAG = "by ANH BAO IT 3NN"
 
 GITHUB_REPO = "AnhBaoPC/AUTO-BACKUP-3NN"
 DEFAULT_UPDATE_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json"
+
 DEFAULT_BLOCKED_EXTS = [".dll", ".sys", ".tmp", ".bak", ".lnk", ".msi", ".cab"]
+
+# Danh mục toàn bộ đuôi file thường không cần sao lưu để người dùng tích chọn nhanh
+EXT_CATALOG_GROUPS = [
+    ("Hệ thống & Cài đặt", [
+        ".dll", ".sys", ".drv", ".ocx", ".cpl", ".msi", ".cab", ".msp", ".msu", ".inf", ".cat"
+    ]),
+    ("File tạm, Rác & Bộ nhớ đệm", [
+        ".tmp", ".temp", ".bak", ".old", ".chk", ".dmp", ".gid", ".cache", ".crdownload", ".part"
+    ]),
+    ("Phím tắt & File ẩn Hệ điều hành", [
+        ".lnk", ".url", ".ini", ".db", ".ds_store", ".wer", ".etl"
+    ]),
+    ("Ảnh đĩa, Máy ảo & Gói nén lớn", [
+        ".iso", ".img", ".vmdk", ".vdi", ".vhd", ".vhdx", ".ova", ".ovf", ".gho", ".tib"
+    ]),
+    ("Nhật ký & File khóa ứng dụng", [
+        ".log", ".lck", ".lock", ".swp", ".swo"
+    ])
+]
+
+ALL_CATALOG_EXTS = [ext for _, items in EXT_CATALOG_GROUPS for ext in items]
 
 # ==============================================================================
 # TỪ ĐIỂN ĐA NGÔN NGỮ (MẶC ĐỊNH TIẾNG VIỆT)
 # ==============================================================================
 LANG_TEXT = {
     "VN": {
-        "subtitle": "CÔNG CỤ SAO LƯU BỔ SUNG & ĐỒNG BỘ CẤU TRÚC THƯ MỤC",
-        "btn_guide": "📖 Hướng dẫn",
-        "btn_update": "🔄 Cập nhật",
+        "subtitle": "Sao lưu dữ liệu nhanh chóng, an toàn",
+        "nav_home": "🏠  Trang chủ",
+        "nav_exts": "🚫  Đuôi file cấm",
+        "nav_guide": "📖  Hướng dẫn",
+        "nav_update": "🔄  Cập nhật",
         "btn_open_log": "📄 Mở File Log",
         "btn_open_err": "⚠️ Mở Log Lỗi",
         "btn_open_dest": "📂 Mở Thư Mục Đã Lưu",
-        "lbl_src": "1. THƯ MỤC / Ổ ĐĨA NGUỒN (BẮT BUỘC CHỌN)",
-        "lbl_dest": "2. THƯ MỤC ĐÍCH TRÊN Ổ DI ĐỘNG (BẮT BUỘC CHỌN)",
-        "lbl_pc": "3. TÊN MÁY / NHÂN VIÊN",
+        "lbl_src": "THƯ MỤC / Ổ ĐĨA NGUỒN (BẮT BUỘC)",
+        "lbl_dest": "THƯ MỤC ĐÍCH TRÊN Ổ DI ĐỘNG (BẮT BUỘC)",
+        "lbl_pc": "TÊN MÁY / NHÂN VIÊN",
         "btn_browse": "Chọn...",
         "dest_preview_empty": "📁 Lưu kèm tên máy: <Chưa chọn thư mục đích> \\ {pc}",
         "dest_preview_val": "📁 Lưu kèm tên máy: {path}",
-        "lbl_blocked": "🚫 ĐUÔI FILE KHÔNG CHO PHÉP CHÉP (BẤM VÀO THẺ ĐỂ XÓA):",
-        "btn_add_ext": "+ Thêm",
-        "btn_save_ext": "💾 Lưu file",
-        "btn_load_ext": "📂 Nạp file",
-        "chk_overwrite": "Cho phép ghi đè file cũ (khi file nguồn có chỉnh sửa hoặc tăng/giảm dung lượng)",
-        "safe_badge_no_ovw": "🛡️ CHẾ ĐỘ AN TOÀN: CHỈ GHI THÊM FILE MỚI — KHÔNG GHI ĐÈ FILE CŨ & KHÔNG XÓA FILE ĐÍCH",
-        "safe_badge_ovw": "🛡️ CHẾ ĐỘ AN TOÀN: GHI THÊM & GHI ĐÈ FILE CŨ (KHI SỬA / ĐỔI DUNG LƯỢNG) — KHÔNG XÓA FILE ĐÍCH",
+        "ext_pill_summary": "🚫 Lọc đuôi file: Đang chặn {active} đuôi (Tắt tạm: {paused}) — Bấm để quản lý ➔",
+        "ext_tab_title": "QUẢN LÝ ĐUÔI FILE KHÔNG CHO PHÉP SAO LƯU",
+        "ext_tab_sub": "Tích chọn = Chặn không sao lưu  |  Bỏ tích = Tắt chặn tạm thời (vẫn giữ lại trong danh sách)  |  Bấm [✕] = Xóa hẳn",
+        "btn_add_ext": "+ Thêm đuôi",
+        "btn_check_all": "✅ Tích bật tất cả",
+        "btn_uncheck_all": "⏸ Bỏ tích tất cả (Tắt tạm)",
+        "btn_load_catalog": "📋 Nạp đủ bộ đuôi mẫu",
+        "btn_save_ext": "💾 Lưu file JSON",
+        "btn_load_ext": "📂 Nạp file JSON",
+        "chk_overwrite_all": "Ghi đè tất cả file (kể cả file chưa thay đổi)",
+        "safe_badge_smart": "🛡️ MẶC ĐỊNH: CHÉP FILE MỚI & GHI ĐÈ FILE CÓ SỬA ĐỔI — KHÔNG XÓA FILE ĐÍCH",
+        "safe_badge_all": "⚠️ CHẾ ĐỘ GHI ĐÈ TẤT CẢ: GHI ĐÈ TOÀN BỘ 100% FILE TỪ NGUỒN SANG ĐÍCH",
         "stat_scanned": "TỔNG FILE QUÉT",
         "stat_existing": "ĐÃ CÓ SẴN",
         "stat_blocked": "ĐUÔI CẤM BỎ QUA",
         "stat_copied": "ĐÃ CHÉP / CẦN CHÉP",
         "stat_size": "DUNG LƯỢNG (KB)",
         "stat_error": "FILE / THƯ MỤC LỖI",
-        "btn_start": "▶  QUÉT & BACKUP BỔ SUNG NGAY",
+        "btn_start": "▶  QUÉT & BACKUP NGAY",
         "btn_pause": "⏸  TẠM DỪNG",
         "btn_resume": "▶  TIẾP TỤC CHÉP",
         "btn_stop": "■  DỪNG KHẨN CẤP",
+        "pill_need": "Chờ chọn đường dẫn",
+        "pill_ready": "Sẵn sàng",
+        "pill_running": "Đang sao lưu...",
+        "pill_paused": "Đang tạm dừng",
         "status_need_paths": "⚠️ Vui lòng bấm [Chọn...] để chọn đủ Thư mục Nguồn và Thư mục Đích trước khi bắt đầu...",
-        "status_ready": "✅ Đã sẵn sàng! Bấm [QUÉT & BACKUP BỔ SUNG NGAY] để tiến hành sao lưu...",
+        "status_ready": "✅ Đã sẵn sàng! Bấm [QUÉT & BACKUP NGAY] để tiến hành sao lưu...",
         "status_scanning": "Đang quét cấu trúc thư mục, lọc đuôi cấm & tính dung lượng...",
         "status_copying": "Đang sao lưu ({pct}%): {copied}/{total} file ({size_done} / {size_total})",
         "status_paused": "⏸ ĐANG TẠM DỪNG ({pct}%) — Bấm 'TIẾP TỤC CHÉP' để sao lưu tiếp...",
         "status_done_ok": "✅ HOÀN TẤT THÀNH CÔNG 100% lúc {time} | Đã chép: {new}/{total} file ({size_done})",
         "status_done_err": "⚠️ HOÀN TẤT (CÓ {err} LỖI) lúc {time} | Chép thành công: {new} file | Bấm 'Mở Log Lỗi' để kiểm tra!",
         "status_stopped": "■ ĐÃ DỪNG KHẨN CẤP lúc {time} | Đã lưu an toàn {new} file trước khi ngắt.",
-        "status_updating": "Đang tải bản cập nhật v{ver} từ GitHub, vui lòng chờ...",
         "col_file": "Tên File / Thư Mục (Đầy đủ đuôi mở rộng)",
         "col_size": "Dung lượng",
         "col_status": "Trạng thái",
         "col_time": "Ngày giờ xử lý",
         "tag_new": "Chép mới",
-        "tag_overwrite": "Ghi đè (File mới hơn)",
+        "tag_overwrite": "Ghi đè",
         "tag_error": "Lỗi copy",
         "session_lbl": "Đợt backup:",
         "err_missing_title": "Chưa chọn đủ Nguồn và Đích",
@@ -88,79 +119,93 @@ LANG_TEXT = {
         "err_no_src": "Thư mục hoặc ổ đĩa Nguồn không tồn tại. Vui lòng chọn lại!",
         "err_same_path": "Thư mục Đích không được trùng hoặc nằm bên trong Thư mục Nguồn!",
         "ext_saved_title": "Đã lưu danh sách đuôi cấm chép",
-        "ext_saved_msg": "Đã lưu {count} đuôi mở rộng bị chặn vào file:\n{path}\n\nChép file này đặt cạnh file .exe trên ổ di động để tự động áp dụng cho mọi máy tính khác.",
+        "ext_saved_msg": "Đã lưu {active} đuôi đang chặn (và {paused} đuôi tắt tạm) vào file:\n{path}",
         "no_err_title": "Không có lỗi phát sinh",
         "no_err_msg": "Đợt backup này đã hoàn tất THÀNH CÔNG 100%, không có file hay thư mục nào bị lỗi!",
         "update_latest_title": "Đã là bản mới nhất",
-        "update_latest_msg": "Bạn đang sử dụng phiên bản mới nhất (v{ver}).",
+        "update_latest_msg": "Bạn đang sử dụng phiên bản mới nhất (v{ver}).\nNgày phát hành trên GitHub: {rdate}",
         "update_avail_title": "Có bản cập nhật mới v{ver}",
-        "update_avail_msg": "Phiên bản hiện tại: v{cur}  →  Mới: v{ver}\n\nNội dung cập nhật:\n{log}\n\nBấm 'Đồng ý' để tự tải bản mới, hoặc 'Hủy bỏ' để dùng tiếp bản hiện tại.",
+        "update_avail_msg": (
+            "• Phiên bản hiện tại : v{cur}\n"
+            "• Phiên bản mới      : v{ver}\n"
+            "• Ngày up lên GitHub : {rdate}\n"
+            "• Tên file tải về    : {fname}\n\n"
+            "Nội dung cập nhật:\n{log}\n\n"
+            "Bấm 'Cập nhật ngay' để tải file mới, tự xóa bản cũ và mở phiên bản mới."
+        ),
         "update_err_title": "Không kiểm tra được cập nhật",
-        "btn_ok": "Đồng ý",
+        "btn_ok": "Cập nhật ngay",
         "btn_cancel": "Hủy bỏ",
         "btn_close": "Đóng",
-        "guide_title": f"HƯỚNG DẪN SỬ DỤNG {APP_NAME}",
+        "guide_title": f"HƯỚNG DẪN SỬ DỤNG & CẬP NHẬT {APP_NAME}",
         "guide_content": (
-            "I. QUY TRÌNH SAO LƯU AN TOÀN & KIỂM TRA FILE LOG\n"
-            "1. Chọn Nguồn & Đích (Bắt buộc):\n"
-            "   • Bấm [Chọn...] ở ô Nguồn (VD: D:\\) và ô Đích trên ổ cứng di động.\n"
-            "   • Phần mềm tự gắn thêm Tên Máy Tính vào thư mục đích và hiển thị ngay dòng xem trước bên dưới để bạn dễ kiểm tra.\n"
-            "2. Tùy chọn Ghi đè file cũ (Mặc định tắt):\n"
-            "   • Khi KHÔNG tích: Phần mềm chỉ chép thêm file mới chưa có, không đụng tới file cũ trên ổ đích.\n"
-            "   • Khi TÍCH chọn: Tự động ghi đè những file cũ mà bên nguồn có chỉnh sửa hoặc tăng/giảm dung lượng.\n"
-            "3. Quản lý đuôi file không cho phép chép:\n"
-            "   • Bấm trực tiếp vào thẻ đuôi bất kỳ (VD: .dll ✕) để xóa khỏi danh sách chặn.\n"
-            "   • Gõ đuôi mới vào ô bên cạnh (VD: .exe hoặc iso) rồi bấm [+ Thêm] hoặc phím Enter.\n"
-            "   • Bấm [Lưu file] để xuất ra 'blocked_extensions.json' dùng chung cho mọi máy tính.\n"
-            "4. Đối chiếu dung lượng & Xem File Log:\n"
-            "   • Ô Dung lượng hiển thị đơn vị KB để so sánh chính xác trước và sau khi chép; trỏ chuột vào ô này để xem quy đổi chi tiết sang Bytes, KB, MB và GB.\n"
-            "   • Bấm [Mở File Log] để xem đường dẫn Nguồn -> Đích từng file (bấm Ctrl+F để tìm kiếm nhanh) và [Mở Thư Mục Đã Lưu] để kiểm tra dữ liệu.\n\n"
-            "II. HƯỚNG DẪN CẬP NHẬT PHIÊN BẢN MỚI LÊN GITHUB\n"
-            f"Kho lưu trữ: https://github.com/{GITHUB_REPO}\n"
-            "• Bước 1: Sửa code và tăng số APP_VERSION ở đầu file (VD: \"2.4.0\" -> \"2.4.1\"), bấm Ctrl + S.\n"
-            f"• Bước 2: Chạy Build_Portable.bat để xuất ra {APP_NAME}.exe và version.json trong Release_Portable.\n"
-            "• Bước 3: Lên GitHub -> [Add file] -> [Upload files] -> kéo thả đè 2 file trên và bấm [Commit changes]."
+            "I. QUY TRÌNH SAO LƯU & ĐỐI CHIẾU LỊCH SỬ ĐỢT BACKUP\n"
+            "1. Chọn Nguồn & Đích: Phần mềm tự gắn thêm Tên Máy vào thư mục đích và tự động nạp lại toàn bộ các đợt backup cũ từ thư mục _LOGS vào danh sách 'Đợt backup:'.\n"
+            "2. Chế độ mặc định & Ghi đè tất cả:\n"
+            "   • Mặc định (Không tích): Tự chép file mới VÀ ghi đè file cũ có chỉnh sửa hoặc thay đổi dung lượng.\n"
+            "   • Khi tích [Ghi đè tất cả file]: Ép chép đè toàn bộ 100% file từ nguồn sang đích.\n"
+            "3. Tab [Đuôi file cấm]:\n"
+            "   • Tích vào ô vuông để chặn sao lưu đuôi đó; bỏ tích để tắt tạm thời mà không cần xóa.\n"
+            "   • Bấm [Lưu file JSON] để dùng chung cấu hình cho mọi máy tính khác.\n\n"
+            "II. CÁCH ĐÓNG GÓI & UP LÊN GITHUB ĐỂ TỰ CẬP NHẬT KHÔNG LỖI\n"
+            f"Kho GitHub: https://github.com/{GITHUB_REPO}\n"
+            "• Bước 1: Tăng số APP_VERSION ở đầu file AutoBackup_Pro.py (VD: \"2.6.0\" -> \"2.7.0\") rồi bấm Ctrl + S.\n"
+            f"• Bước 2: Chạy Build_Portable.bat -> Thư mục Release_Portable sẽ xuất ra đúng 2 file:\n"
+            f"     1) {APP_NAME}_v2.7.0.exe  (tên file có kèm số phiên bản)\n"
+            "     2) version.json  (đã tự ghi sẵn số phiên bản, ngày giờ build và link tải đúng tên file mới)\n"
+            "• Bước 3: Lên GitHub -> [Add file] -> [Upload files] -> kéo thả ĐỒNG THỜI cả 2 file trên -> bấm [Commit changes].\n"
+            "  (Lưu ý: Nếu file .exe nặng hơn 25 MB, hãy đăng vào mục Releases của GitHub rồi dán link tải vào exe_url trong version.json)."
         )
     },
     "EN": {
-        "subtitle": "INCREMENTAL FOLDER STRUCTURE BACKUP UTILITY",
-        "btn_guide": "📖 Guide",
-        "btn_update": "🔄 Update",
+        "subtitle": "Fast & safe incremental data backup",
+        "nav_home": "🏠  Dashboard",
+        "nav_exts": "🚫  Blocked Exts",
+        "nav_guide": "📖  User Guide",
+        "nav_update": "🔄  Update",
         "btn_open_log": "📄 Open Full Log",
         "btn_open_err": "⚠️ Error Log",
         "btn_open_dest": "📂 Open Saved Folder",
-        "lbl_src": "1. SOURCE DRIVE / FOLDER (REQUIRED)",
-        "lbl_dest": "2. PORTABLE DESTINATION FOLDER (REQUIRED)",
-        "lbl_pc": "3. COMPUTER / STAFF TAG",
+        "lbl_src": "SOURCE DRIVE / FOLDER (REQUIRED)",
+        "lbl_dest": "PORTABLE DESTINATION FOLDER (REQUIRED)",
+        "lbl_pc": "COMPUTER / STAFF TAG",
         "btn_browse": "Browse...",
         "dest_preview_empty": "📁 Destination with PC tag: <Select destination> \\ {pc}",
         "dest_preview_val": "📁 Destination with PC tag: {path}",
-        "lbl_blocked": "🚫 BLOCKED EXTENSIONS (CLICK TAG TO REMOVE):",
-        "btn_add_ext": "+ Add",
-        "btn_save_ext": "💾 Save File",
-        "btn_load_ext": "📂 Load File",
-        "chk_overwrite": "Allow overwriting existing files (when modified or size changed)",
-        "safe_badge_no_ovw": "🛡️ SAFE MODE: APPEND NEW FILES ONLY — NEVER OVERWRITE OR DELETE DESTINATION FILES",
-        "safe_badge_ovw": "🛡️ SAFE MODE: APPEND & OVERWRITE MODIFIED FILES — NEVER DELETE DESTINATION FILES",
+        "ext_pill_summary": "🚫 Extension Filter: {active} blocked ({paused} paused) — Click to configure ➔",
+        "ext_tab_title": "BLOCKED FILE EXTENSIONS MANAGER",
+        "ext_tab_sub": "Checked = Block from backup  |  Unchecked = Temporarily disabled (kept in list)  |  [✕] = Delete",
+        "btn_add_ext": "+ Add Ext",
+        "btn_check_all": "✅ Enable All",
+        "btn_uncheck_all": "⏸ Uncheck All (Pause Filter)",
+        "btn_load_catalog": "📋 Load Full Preset List",
+        "btn_save_ext": "💾 Save JSON",
+        "btn_load_ext": "📂 Load JSON",
+        "chk_overwrite_all": "Overwrite all files (including unchanged files)",
+        "safe_badge_smart": "🛡️ DEFAULT: APPEND NEW & OVERWRITE MODIFIED FILES — NEVER DELETE DESTINATION",
+        "safe_badge_all": "⚠️ FORCE OVERWRITE ALL: OVERWRITING 100% OF FILES FROM SOURCE TO DESTINATION",
         "stat_scanned": "TOTAL SCANNED",
         "stat_existing": "ALREADY EXISTS",
         "stat_blocked": "BLOCKED EXT",
         "stat_copied": "COPIED / TARGET",
         "stat_size": "SIZE (KB)",
         "stat_error": "FAILED ITEMS",
-        "btn_start": "▶  SCAN & START INCREMENTAL BACKUP",
+        "btn_start": "▶  SCAN & START BACKUP",
         "btn_pause": "⏸  PAUSE",
         "btn_resume": "▶  RESUME COPY",
         "btn_stop": "■  EMERGENCY STOP",
+        "pill_need": "Select paths",
+        "pill_ready": "Ready",
+        "pill_running": "Backing up...",
+        "pill_paused": "Paused",
         "status_need_paths": "⚠️ Please select both Source and Destination folders before starting...",
-        "status_ready": "✅ Ready! Click [SCAN & START INCREMENTAL BACKUP] to begin...",
+        "status_ready": "✅ Ready! Click [SCAN & START BACKUP] to begin...",
         "status_scanning": "Scanning directory tree, filtering extensions & calculating size...",
         "status_copying": "Backing up ({pct}%): {copied}/{total} files ({size_done} / {size_total})",
         "status_paused": "⏸ PAUSED ({pct}%) — Click 'RESUME COPY' to continue...",
         "status_done_ok": "✅ COMPLETED 100% SUCCESS at {time} | Copied: {new}/{total} files ({size_done})",
         "status_done_err": "⚠️ COMPLETED WITH {err} ERRORS at {time} | Copied: {new} | Check 'Error Log'!",
         "status_stopped": "■ EMERGENCY STOPPED at {time} | Safely saved {new} files before aborting.",
-        "status_updating": "Downloading update v{ver} from GitHub, please wait...",
         "col_file": "File / Folder Name (With Extension)",
         "col_size": "Size",
         "col_status": "Status",
@@ -174,46 +219,54 @@ LANG_TEXT = {
         "err_no_src": "Source drive or folder does not exist. Please check again!",
         "err_same_path": "Destination folder cannot be the same as or inside the Source folder!",
         "ext_saved_title": "Blocked Extensions Saved",
-        "ext_saved_msg": "Saved {count} blocked extensions to:\n{path}\n\nKeep this file beside the .exe to apply the same filter on any PC.",
+        "ext_saved_msg": "Saved {active} active blocked extensions ({paused} temporarily paused) to:\n{path}",
         "no_err_title": "No Errors Recorded",
         "no_err_msg": "This backup session completed with 100% SUCCESS and zero errors!",
         "update_latest_title": "Up to Date",
-        "update_latest_msg": "You are running the latest version (v{ver}).",
+        "update_latest_msg": "You are running the latest version (v{ver}).\nGitHub Release Date: {rdate}",
         "update_avail_title": "New Update Available v{ver}",
-        "update_avail_msg": "Current: v{cur}  →  New: v{ver}\n\nChangelog:\n{log}\n\nClick 'Update Now' to install, or 'Cancel' to keep using current version.",
+        "update_avail_msg": (
+            "• Current Version  : v{cur}\n"
+            "• New Version      : v{ver}\n"
+            "• GitHub Upload    : {rdate}\n"
+            "• File Name        : {fname}\n\n"
+            "Changelog:\n{log}\n\n"
+            "Click 'Update Now' to download the new version, delete the old file, and launch."
+        ),
         "update_err_title": "Update Check Failed",
         "btn_ok": "Update Now",
         "btn_cancel": "Cancel",
         "btn_close": "Close",
         "guide_title": f"{APP_NAME} USER GUIDE",
         "guide_content": (
-            "1. Select Source & Destination: Both are required. Destination automatically appends the Computer Tag.\n"
-            "2. Overwrite Checkbox (Off by default): Enable only if you want modified or resized files to overwrite older backups.\n"
-            "3. Size Comparison (KB + MB/GB Tooltip): Hover over the Size card to inspect exact Bytes, KB, MB, and GB totals."
+            "1. Default Mode: Copies new files and overwrites modified/resized files; skips identical files.\n"
+            "2. Blocked Exts Tab: Check to block an extension, uncheck to temporarily pause blocking without deleting it.\n"
+            "3. Versioned Updates: Run Build_Portable.bat and upload both the versioned .exe and version.json to GitHub."
         )
     }
 }
 
 # ==============================================================================
-# BẢNG MÀU DARK MODE (TỐI) & LIGHT MODE (SÁNG)
+# BẢNG MÀU HIỆN ĐẠI (DARK NAVY & CLEAN LIGHT)
 # ==============================================================================
 THEMES = {
     "DARK": {
         "bg": "#0b1120",
-        "card": "#111827",
-        "card_border": "#1f2937",
-        "input_bg": "#0f172a",
+        "sidebar": "#0f172a",
+        "card": "#131c31",
+        "card_border": "#22304a",
+        "input_bg": "#0b1324",
         "fg": "#f8fafc",
         "fg_muted": "#94a3b8",
-        "accent": "#06b6d4",
-        "accent_fg": "#0b1120",
+        "accent": "#2563eb",
+        "accent_cyan": "#38bdf8",
+        "accent_fg": "#ffffff",
         "btn_neutral": "#1e293b",
         "btn_neutral_fg": "#e2e8f0",
-        "chip_bg": "#1e293b",
-        "chip_fg": "#fbbf24",
-        "chip_hover": "#7f1d1d",
         "safe_bg": "#064e3b",
         "safe_fg": "#34d399",
+        "warn_bg": "#451a03",
+        "warn_fg": "#fbbf24",
         "green": "#10b981",
         "amber": "#f59e0b",
         "red": "#ef4444",
@@ -225,20 +278,21 @@ THEMES = {
     },
     "LIGHT": {
         "bg": "#f1f5f9",
+        "sidebar": "#e2e8f0",
         "card": "#ffffff",
         "card_border": "#cbd5e1",
         "input_bg": "#f8fafc",
         "fg": "#0f172a",
         "fg_muted": "#475569",
-        "accent": "#0284c7",
+        "accent": "#2563eb",
+        "accent_cyan": "#0284c7",
         "accent_fg": "#ffffff",
         "btn_neutral": "#e2e8f0",
         "btn_neutral_fg": "#1e293b",
-        "chip_bg": "#fef3c7",
-        "chip_fg": "#b45309",
-        "chip_hover": "#fecaca",
         "safe_bg": "#dcfce7",
         "safe_fg": "#15803d",
+        "warn_bg": "#fef3c7",
+        "warn_fg": "#b45309",
         "green": "#059669",
         "amber": "#d97706",
         "red": "#dc2626",
@@ -272,7 +326,6 @@ def win_long_path(path_str: str) -> str:
 
 
 def format_kb(size_bytes: int) -> str:
-    """Hiển thị dung lượng bằng đơn vị KB (nhỏ hơn MB) để đối chiếu chi tiết từng file."""
     if size_bytes <= 0:
         return "0 KB"
     kb_val = size_bytes / 1024.0
@@ -315,9 +368,6 @@ def parse_extensions(raw_text: str) -> list[str]:
     return cleaned
 
 
-# ==============================================================================
-# TOOLTIP HIỂN THỊ MB / GB KHI TRỎ CHUỘT VÀO DUNG LƯỢNG KB
-# ==============================================================================
 class HoverSizeTooltip:
     def __init__(self, widgets: list[tk.Widget], text_provider, theme: dict):
         self.widgets = widgets
@@ -338,24 +388,21 @@ class HoverSizeTooltip:
 
         frame = tk.Frame(
             self.tip_win, bg=self.theme["tooltip_bg"],
-            highlightbackground=self.theme["accent"], highlightthickness=1,
+            highlightbackground=self.theme["accent_cyan"], highlightthickness=1,
             padx=12, pady=8
         )
         frame.pack()
 
-        lbl = tk.Label(
+        tk.Label(
             frame, text=self.text_provider(), font=("Consolas", 9, "bold"),
             bg=self.theme["tooltip_bg"], fg=self.theme["tooltip_fg"], justify="left"
-        )
-        lbl.pack()
+        ).pack()
         self._move(event)
 
     def _move(self, event=None):
         if not self.tip_win or not event:
             return
-        x = event.x_root + 14
-        y = event.y_root + 18
-        self.tip_win.wm_geometry(f"+{x}+{y}")
+        self.tip_win.wm_geometry(f"+{event.x_root + 14}+{event.y_root + 18}")
 
     def _hide(self, event=None):
         if self.tip_win:
@@ -366,11 +413,8 @@ class HoverSizeTooltip:
             self.tip_win = None
 
 
-# ==============================================================================
-# VẼ ICON CỜ VECTOR SẮC NÉT BẰNG CANVAS
-# ==============================================================================
 def create_vn_flag_button(parent, active: bool, border_color: str, command) -> tk.Canvas:
-    w, h = 38, 26
+    w, h = 36, 24
     cv = tk.Canvas(
         parent, width=w, height=h,
         bg=border_color if active else parent["bg"],
@@ -380,7 +424,7 @@ def create_vn_flag_button(parent, active: bool, border_color: str, command) -> t
     )
     cv.create_rectangle(2, 2, w - 2, h - 2, fill="#da251d", outline="")
     cx, cy = w / 2.0, h / 2.0
-    r_outer = 7.2
+    r_outer = 6.8
     r_inner = r_outer * math.sin(math.radians(18)) / math.sin(math.radians(54))
     pts = []
     for i in range(10):
@@ -393,7 +437,7 @@ def create_vn_flag_button(parent, active: bool, border_color: str, command) -> t
 
 
 def create_uk_flag_button(parent, active: bool, border_color: str, command) -> tk.Canvas:
-    w, h = 38, 26
+    w, h = 36, 24
     cv = tk.Canvas(
         parent, width=w, height=h,
         bg=border_color if active else parent["bg"],
@@ -404,21 +448,19 @@ def create_uk_flag_button(parent, active: bool, border_color: str, command) -> t
     x0, y0, x1, y1 = 2, 2, w - 2, h - 2
     cx, cy = w / 2.0, h / 2.0
     cv.create_rectangle(x0, y0, x1, y1, fill="#012169", outline="")
-    cv.create_line(x0, y0, x1, y1, fill="#ffffff", width=4.2)
-    cv.create_line(x0, y1, x1, y0, fill="#ffffff", width=4.2)
-    cv.create_line(x0, y0, x1, y1, fill="#c8102e", width=1.8)
-    cv.create_line(x0, y1, x1, y0, fill="#c8102e", width=1.8)
-    cv.create_rectangle(cx - 3.2, y0, cx + 3.2, y1, fill="#ffffff", outline="")
-    cv.create_rectangle(x0, cy - 3.2, x1, cy + 3.2, fill="#ffffff", outline="")
-    cv.create_rectangle(cx - 1.8, y0, cx + 1.8, y1, fill="#c8102e", outline="")
-    cv.create_rectangle(x0, cy - 1.8, x1, cy + 1.8, fill="#c8102e", outline="")
+    cv.create_line(x0, y0, x1, y1, fill="#ffffff", width=4.0)
+    cv.create_line(x0, y1, x1, y0, fill="#ffffff", width=4.0)
+    cv.create_line(x0, y0, x1, y1, fill="#c8102e", width=1.7)
+    cv.create_line(x0, y1, x1, y0, fill="#c8102e", width=1.7)
+    cv.create_rectangle(cx - 3.0, y0, cx + 3.0, y1, fill="#ffffff", outline="")
+    cv.create_rectangle(x0, cy - 3.0, x1, cy + 3.0, fill="#ffffff", outline="")
+    cv.create_rectangle(cx - 1.6, y0, cx + 1.6, y1, fill="#c8102e", outline="")
+    cv.create_rectangle(x0, cy - 1.6, x1, cy + 1.6, fill="#c8102e", outline="")
     cv.bind("<Button-1>", lambda e: command())
     return cv
 
 
 class CustomModal(tk.Toplevel):
-    """Hộp thoại thông báo & hướng dẫn tự động đồng bộ Sáng / Tối."""
-
     def __init__(self, parent, theme: dict, title: str, message: str,
                  ok_text: str = "OK", cancel_text: str = "", confirm: bool = False,
                  large: bool = False, hero_brand: str = ""):
@@ -434,10 +476,9 @@ class CustomModal(tk.Toplevel):
         frame.pack(fill="both", expand=True)
 
         if hero_brand:
-            # Banner thương hiệu chữ lớn, đẹp & sắc nét trong hộp thoại Hướng dẫn
             brand_box = tk.Frame(
                 frame, bg=theme["input_bg"],
-                highlightbackground=theme["accent"], highlightthickness=1,
+                highlightbackground=theme["accent_cyan"], highlightthickness=1,
                 padx=18, pady=12
             )
             brand_box.pack(fill="x", pady=(0, 12))
@@ -446,7 +487,7 @@ class CustomModal(tk.Toplevel):
             tk.Label(
                 brand_box, text=f"✦  {spaced_brand}  ✦",
                 font=("Segoe UI", 19, "bold"),
-                fg=theme["accent"], bg=theme["input_bg"]
+                fg=theme["accent_cyan"], bg=theme["input_bg"]
             ).pack(anchor="center")
 
             tk.Label(
@@ -457,7 +498,7 @@ class CustomModal(tk.Toplevel):
         else:
             tk.Label(
                 frame, text=title, font=("Segoe UI", 12, "bold"),
-                fg=theme["accent"], bg=theme["card"], anchor="w"
+                fg=theme["accent_cyan"], bg=theme["card"], anchor="w"
             ).pack(fill="x", pady=(0, 10))
 
         if large:
@@ -467,7 +508,7 @@ class CustomModal(tk.Toplevel):
             sb.pack(side="right", fill="y")
             txt = tk.Text(
                 txt_wrap, font=("Segoe UI", 10), bg=theme["input_bg"], fg=theme["fg"],
-                relief="flat", wrap="word", width=76, height=19, padx=14, pady=12,
+                relief="flat", wrap="word", width=78, height=20, padx=14, pady=12,
                 yscrollcommand=sb.set
             )
             txt.insert("1.0", message)
@@ -477,7 +518,7 @@ class CustomModal(tk.Toplevel):
         else:
             tk.Label(
                 frame, text=message, font=("Segoe UI", 10),
-                fg=theme["fg"], bg=theme["card"], justify="left", wraplength=460
+                fg=theme["fg"], bg=theme["card"], justify="left", wraplength=480
             ).pack(fill="x", pady=(0, 18))
 
         btn_row = tk.Frame(frame, bg=theme["card"])
@@ -513,6 +554,60 @@ class CustomModal(tk.Toplevel):
         self.destroy()
 
 
+class UpdateDownloadDialog(tk.Toplevel):
+    """Cửa sổ hiển thị tiến trình tải bản cập nhật từ GitHub."""
+    def __init__(self, parent, theme: dict, remote_ver: str, file_name: str, release_date: str):
+        super().__init__(parent)
+        self.title(f"Đang cập nhật lên v{remote_ver}")
+        self.configure(bg=theme["card"])
+        self.resizable(False, False)
+        self.transient(parent)
+        self.grab_set()
+        self.protocol("WM_DELETE_WINDOW", lambda: None)
+
+        box = tk.Frame(self, bg=theme["card"], padx=24, pady=20)
+        box.pack(fill="both", expand=True)
+
+        tk.Label(
+            box, text=f"⬇️  ĐANG TẢI PHIÊN BẢN MỚI v{remote_ver}",
+            font=("Segoe UI", 12, "bold"), fg=theme["accent_cyan"], bg=theme["card"], anchor="w"
+        ).pack(fill="x", pady=(0, 6))
+
+        tk.Label(
+            box, text=f"File tải về: {file_name}   |   Ngày GitHub: {release_date}",
+            font=("Segoe UI", 9), fg=theme["fg_muted"], bg=theme["card"], anchor="w"
+        ).pack(fill="x", pady=(0, 14))
+
+        self.pbar = ttk.Progressbar(
+            box, style="Pro.Horizontal.TProgressbar",
+            orient="horizontal", mode="determinate", maximum=100, length=440
+        )
+        self.pbar.pack(fill="x", pady=(0, 8))
+
+        self.lbl_detail = tk.Label(
+            box, text="Đang kết nối tới máy chủ GitHub...",
+            font=("Consolas", 9, "bold"), fg=theme["fg"], bg=theme["card"], anchor="w"
+        )
+        self.lbl_detail.pack(fill="x")
+
+        self.update_idletasks()
+        x = parent.winfo_x() + (parent.winfo_width() - self.winfo_width()) // 2
+        y = parent.winfo_y() + (parent.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+
+    def update_progress(self, pct: float, downloaded: int, total: int, speed_bps: float):
+        if not self.winfo_exists():
+            return
+        self.pbar["value"] = min(100.0, pct)
+        dl_mb = downloaded / (1024.0 ** 2)
+        tot_mb = total / (1024.0 ** 2) if total > 0 else 0.0
+        spd_str = f"{speed_bps / (1024.0 ** 2):.2f} MB/s" if speed_bps >= 1024 * 1024 else f"{speed_bps / 1024.0:.0f} KB/s"
+        if total > 0:
+            self.lbl_detail.config(text=f"Tiến độ: {pct:.1f}%   ({dl_mb:.2f} MB / {tot_mb:.2f} MB)   •   Tốc độ: {spd_str}")
+        else:
+            self.lbl_detail.config(text=f"Đã tải: {dl_mb:.2f} MB   •   Tốc độ: {spd_str}")
+
+
 class AutoBackupProApp:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -525,21 +620,23 @@ class AutoBackupProApp:
         self.lang = self.config.get("language", "VN")
         self.theme_name = self.config.get("theme", "DARK")
 
-        self.src_var = tk.StringVar(value="")
-        self.dest_var = tk.StringVar(value="")
+        self.src_var = tk.StringVar(value=self.config.get("last_src_dir", ""))
+        self.dest_var = tk.StringVar(value=self.config.get("last_dest_dir", ""))
         self.pc_var = tk.StringVar(value=os.environ.get("COMPUTERNAME", "MAY-A"))
         self.new_ext_var = tk.StringVar(value="")
 
-        # Tùy chọn ghi đè file cũ (Mặc định: KHÔNG tích = False)
-        self.allow_overwrite_var = tk.BooleanVar(value=False)
+        # Mặc định (False): Chép file mới + Ghi đè file sửa đổi. Khi tích (True): Ghi đè TẤT CẢ file.
+        self.overwrite_all_var = tk.BooleanVar(value=False)
 
-        self.blocked_exts_list: list[str] = self._load_blocked_extensions()
+        # Trạng thái danh sách đuôi file: { ".dll": True (chặn), ".log": False (tắt tạm) }
+        self.ext_states: dict[str, bool] = self._load_extension_states()
+        self.ext_check_vars: dict[str, tk.BooleanVar] = {}
 
         self.src_var.trace_add("write", lambda *_: self._on_inputs_changed())
-        self.dest_var.trace_add("write", lambda *_: self._on_inputs_changed())
+        self.dest_var.trace_add("write", lambda *_: self._on_dest_changed())
         self.pc_var.trace_add("write", lambda *_: self._on_inputs_changed())
 
-        # Trạng thái vận hành
+        self.active_tab = "HOME"
         self.is_running = False
         self.is_paused = False
         self.stop_flag = False
@@ -555,7 +652,7 @@ class AutoBackupProApp:
         self.bytes_to_copy = 0
         self.bytes_copied = 0
         self.progress_pct = 0.0
-        self.status_key = "status_need_paths"
+        self.status_key = "status_ready" if self._has_valid_inputs() else "status_need_paths"
         self.status_kwargs = {}
 
         self.records: list[tuple[str, str, str, str, str]] = []
@@ -563,9 +660,13 @@ class AutoBackupProApp:
         self.selected_session = tk.StringVar(value="")
         self.latest_saved_dir = ""
 
-        self.root.geometry("1120x790")
-        self.root.minsize(1000, 720)
+        self.root.geometry("1140x760")
+        self.root.minsize(1000, 690)
         self._build_ui()
+
+        # Tự nạp lại tất cả các đợt backup cũ từ thư mục _LOGS của ổ đích
+        if self.dest_var.get().strip():
+            self._scan_existing_logs(self.dest_var.get().strip())
 
         if self.config.get("auto_check_update", True):
             self.root.after(1200, lambda: self.check_for_updates(silent=True))
@@ -575,7 +676,9 @@ class AutoBackupProApp:
             "language": "VN",
             "theme": "DARK",
             "update_manifest_url": DEFAULT_UPDATE_URL,
-            "auto_check_update": True
+            "auto_check_update": True,
+            "last_src_dir": "",
+            "last_dest_dir": ""
         }
         if os.path.exists(self.config_path):
             try:
@@ -599,33 +702,51 @@ class AutoBackupProApp:
     def _save_config(self):
         self.config["language"] = self.lang
         self.config["theme"] = self.theme_name
+        self.config["last_src_dir"] = self.src_var.get().strip()
+        self.config["last_dest_dir"] = self.dest_var.get().strip()
         try:
             with open(self.config_path, "w", encoding="utf-8") as f:
                 json.dump(self.config, f, indent=4, ensure_ascii=False)
         except Exception:
             pass
 
-    def _load_blocked_extensions(self, custom_file: str = "") -> list[str]:
+    def _load_extension_states(self, custom_file: str = "") -> dict[str, bool]:
         target_file = custom_file or self.blocked_ext_path
+        states: dict[str, bool] = {}
         if os.path.exists(target_file):
             try:
                 with open(target_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    if isinstance(data, dict) and "blocked_extensions" in data:
-                        return parse_extensions(", ".join(data["blocked_extensions"]))
+                    if isinstance(data, dict):
+                        for ext in parse_extensions(", ".join(data.get("blocked_extensions", []))):
+                            states[ext] = True
+                        for ext in parse_extensions(", ".join(data.get("disabled_extensions", []))):
+                            if ext not in states:
+                                states[ext] = False
+                        if states:
+                            return states
                     elif isinstance(data, list):
-                        return parse_extensions(", ".join(data))
+                        for ext in parse_extensions(", ".join(data)):
+                            states[ext] = True
+                        if states:
+                            return states
             except Exception:
                 pass
-        self._write_blocked_extensions_file(DEFAULT_BLOCKED_EXTS, self.blocked_ext_path)
-        return list(DEFAULT_BLOCKED_EXTS)
 
-    def _write_blocked_extensions_file(self, ext_list: list[str], file_path: str):
+        for ext in DEFAULT_BLOCKED_EXTS:
+            states[ext] = True
+        self._write_extension_states_file(states, self.blocked_ext_path)
+        return states
+
+    def _write_extension_states_file(self, states: dict[str, bool], file_path: str):
+        active_list = [ext for ext, enabled in states.items() if enabled]
+        paused_list = [ext for ext, enabled in states.items() if not enabled]
         payload = {
             "app": f"{APP_NAME} {AUTHOR_TAG}",
             "updated_at": datetime.datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
-            "description": "Danh sach duoi mo rong khong cho phep sao luu (dung chung cho moi may)",
-            "blocked_extensions": ext_list
+            "description": "Danh sach duoi file chan sao luu (blocked_extensions = dang chan, disabled_extensions = tat tam thoi)",
+            "blocked_extensions": active_list,
+            "disabled_extensions": paused_list
         }
         try:
             with open(file_path, "w", encoding="utf-8") as f:
@@ -633,65 +754,137 @@ class AutoBackupProApp:
         except Exception:
             pass
 
-    # ==========================================================================
-    # THÊM / XÓA THẺ ĐUÔI MỞ RỘNG CẤM CHÉP
-    # ==========================================================================
-    def _render_ext_chips(self):
-        if not hasattr(self, "chips_container"):
+    def _get_active_blocked_exts(self) -> set[str]:
+        return {ext for ext, enabled in self.ext_states.items() if enabled}
+
+    def _get_paused_blocked_exts(self) -> list[str]:
+        return [ext for ext, enabled in self.ext_states.items() if not enabled]
+
+    def _update_ext_summary_badges(self):
+        active_cnt = len(self._get_active_blocked_exts())
+        paused_cnt = len(self._get_paused_blocked_exts())
+        if hasattr(self, "lbl_ext_pill"):
+            self.lbl_ext_pill.config(
+                text=self.tr("ext_pill_summary").format(active=active_cnt, paused=paused_cnt)
+            )
+        if hasattr(self, "btn_nav_exts"):
+            self.btn_nav_exts.config(text=f"{self.tr('nav_exts')} ({active_cnt})")
+
+    def _render_ext_manager_grid(self):
+        if not hasattr(self, "ext_grid_inner"):
             return
-        for w in self.chips_container.winfo_children():
+        for w in self.ext_grid_inner.winfo_children():
             w.destroy()
+        self.ext_check_vars.clear()
 
         th = self.th
-        if not self.blocked_exts_list:
+        known_in_groups = set()
+
+        def render_group_box(group_title: str, ext_items: list[str]):
+            if not ext_items:
+                return
+            grp = tk.Frame(
+                self.ext_grid_inner, bg=th["card"],
+                highlightbackground=th["card_border"], highlightthickness=1,
+                padx=12, pady=8
+            )
+            grp.pack(fill="x", pady=(0, 8))
+
             tk.Label(
-                self.chips_container,
-                text="(Chưa chặn đuôi nào)" if self.lang == "VN" else "(No blocked extensions)",
-                font=("Segoe UI", 8, "italic"), fg=th["fg_muted"], bg=th["card"]
-            ).pack(side="left", pady=2)
-            return
+                grp, text=f"📁  {group_title}", font=("Segoe UI", 9, "bold"),
+                fg=th["accent_cyan"], bg=th["card"], anchor="w"
+            ).pack(fill="x", pady=(0, 6))
 
-        per_row = 10
-        for i in range(0, len(self.blocked_exts_list), per_row):
-            row_f = tk.Frame(self.chips_container, bg=th["card"])
-            row_f.pack(fill="x", pady=1)
-            for ext in self.blocked_exts_list[i:i + per_row]:
-                chip = tk.Label(
-                    row_f, text=f" {ext}  ✕ ", font=("Consolas", 9, "bold"),
-                    bg=th["chip_bg"], fg=th["chip_fg"], padx=5, pady=2, cursor="hand2"
+            cols = 5
+            for idx, ext in enumerate(ext_items):
+                r, c = divmod(idx, cols)
+                cell = tk.Frame(grp, bg=th["input_bg"], padx=8, pady=4)
+                cell.grid(row=r, column=c, sticky="ew", padx=4, pady=3)
+                grp.columnconfigure(c, weight=1, uniform="ext_col")
+
+                var = tk.BooleanVar(value=self.ext_states.get(ext, True))
+                self.ext_check_vars[ext] = var
+
+                chk = tk.Checkbutton(
+                    cell, text=ext, variable=var,
+                    command=lambda x=ext, v=var: self._on_ext_checkbox_toggle(x, v.get()),
+                    font=("Consolas", 10, "bold"),
+                    fg=th["amber"] if var.get() else th["fg_muted"],
+                    bg=th["input_bg"], activebackground=th["input_bg"],
+                    activeforeground=th["amber"], selectcolor=th["card"],
+                    cursor="hand2", anchor="w"
                 )
-                chip.pack(side="left", padx=(0, 5), pady=1)
-                chip.bind("<Button-1>", lambda e, x=ext: self._remove_ext_chip(x))
-                chip.bind("<Enter>", lambda e, c=chip: c.config(bg=th["chip_hover"], fg="#ffffff"))
-                chip.bind("<Leave>", lambda e, c=chip: c.config(bg=th["chip_bg"], fg=th["chip_fg"]))
+                chk.pack(side="left", fill="x", expand=True)
 
-    def _add_ext_chip(self):
+                del_btn = tk.Label(
+                    cell, text="✕", font=("Segoe UI", 8, "bold"),
+                    fg=th["fg_muted"], bg=th["input_bg"], padx=4, cursor="hand2"
+                )
+                del_btn.pack(side="right")
+                del_btn.bind("<Button-1>", lambda e, x=ext: self._delete_ext_from_manager(x))
+                del_btn.bind("<Enter>", lambda e, b=del_btn: b.config(fg=th["red"]))
+                del_btn.bind("<Leave>", lambda e, b=del_btn: b.config(fg=th["fg_muted"]))
+
+        for g_name, g_exts in EXT_CATALOG_GROUPS:
+            present = [e for e in g_exts if e in self.ext_states]
+            known_in_groups.update(present)
+            render_group_box(g_name, present)
+
+        custom_exts = [e for e in self.ext_states.keys() if e not in known_in_groups]
+        if custom_exts:
+            render_group_box("Đuôi file tự thêm (Tùy chỉnh)", custom_exts)
+
+        self._update_ext_summary_badges()
+
+    def _on_ext_checkbox_toggle(self, ext: str, is_checked: bool):
+        self.ext_states[ext] = bool(is_checked)
+        self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
+        self._render_ext_manager_grid()
+
+    def _delete_ext_from_manager(self, ext: str):
+        if ext in self.ext_states:
+            del self.ext_states[ext]
+            self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
+            self._render_ext_manager_grid()
+
+    def _add_ext_from_manager(self):
         raw = self.new_ext_var.get().strip()
         if not raw:
             return
-        added_any = False
+        changed = False
         for token in re.split(r"[,;\s]+", raw):
             ext = normalize_single_ext(token)
-            if ext and ext not in self.blocked_exts_list:
-                self.blocked_exts_list.append(ext)
-                added_any = True
+            if ext:
+                self.ext_states[ext] = True
+                changed = True
         self.new_ext_var.set("")
-        if added_any:
-            self._write_blocked_extensions_file(self.blocked_exts_list, self.blocked_ext_path)
-            self._render_ext_chips()
+        if changed:
+            self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
+            self._render_ext_manager_grid()
 
-    def _remove_ext_chip(self, ext_to_remove: str):
-        if ext_to_remove in self.blocked_exts_list:
-            self.blocked_exts_list.remove(ext_to_remove)
-            self._write_blocked_extensions_file(self.blocked_exts_list, self.blocked_ext_path)
-            self._render_ext_chips()
+    def _toggle_all_exts(self, state_val: bool):
+        for ext in list(self.ext_states.keys()):
+            self.ext_states[ext] = state_val
+        self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
+        self._render_ext_manager_grid()
+
+    def _populate_full_preset_exts(self):
+        for ext in ALL_CATALOG_EXTS:
+            if ext not in self.ext_states:
+                self.ext_states[ext] = True
+        self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
+        self._render_ext_manager_grid()
 
     def _save_blocked_ext_ui(self):
-        self._write_blocked_extensions_file(self.blocked_exts_list, self.blocked_ext_path)
+        self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
         CustomModal(
             self.root, self.th,
             self.tr("ext_saved_title"),
-            self.tr("ext_saved_msg").format(count=len(self.blocked_exts_list), path=self.blocked_ext_path),
+            self.tr("ext_saved_msg").format(
+                active=len(self._get_active_blocked_exts()),
+                paused=len(self._get_paused_blocked_exts()),
+                path=self.blocked_ext_path
+            ),
             ok_text=self.tr("btn_close")
         )
 
@@ -705,21 +898,82 @@ class AutoBackupProApp:
             return
         try:
             if chosen.lower().endswith(".json"):
-                exts = self._load_blocked_extensions(chosen)
+                self.ext_states = self._load_extension_states(chosen)
             else:
                 with open(chosen, "r", encoding="utf-8") as f:
-                    exts = parse_extensions(f.read())
-            self.blocked_exts_list = exts
-            self._write_blocked_extensions_file(self.blocked_exts_list, self.blocked_ext_path)
-            self._render_ext_chips()
+                    self.ext_states = {e: True for e in parse_extensions(f.read())}
+            self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
+            self._render_ext_manager_grid()
             CustomModal(
                 self.root, self.th,
                 self.tr("ext_saved_title"),
-                self.tr("ext_saved_msg").format(count=len(self.blocked_exts_list), path=self.blocked_ext_path),
+                self.tr("ext_saved_msg").format(
+                    active=len(self._get_active_blocked_exts()),
+                    paused=len(self._get_paused_blocked_exts()),
+                    path=self.blocked_ext_path
+                ),
                 ok_text=self.tr("btn_close")
             )
         except Exception as e:
             CustomModal(self.root, self.th, "Lỗi nạp file", str(e), ok_text=self.tr("btn_close"))
+
+    # ==========================================================================
+    # TỰ QUÉT & NẠP TOÀN BỘ LỊCH SỬ ĐỢT BACKUP TỪ THƯ MỤC _LOGS
+    # ==========================================================================
+    def _scan_existing_logs(self, dest_root: str):
+        if not dest_root:
+            return
+        log_dir = os.path.join(dest_root.strip(), "_LOGS")
+        if not os.path.isdir(log_dir):
+            return
+
+        found_sessions: list[tuple[str, str, dict]] = []
+        try:
+            for fname in os.listdir(log_dir):
+                m = re.match(r"^LOG_(THANH-CONG|CO-LOI|DUNG-KHAN-CAP)_(.+?)_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})\.txt$", fname)
+                if not m:
+                    continue
+                slug, pc_tag, stamp = m.groups()
+                dt_obj = datetime.datetime.strptime(stamp, "%Y-%m-%d_%H-%M-%S")
+                time_label = dt_obj.strftime("%d/%m/%Y %H:%M:%S")
+                full_log_p = os.path.join(log_dir, fname)
+                err_log_p = os.path.join(log_dir, f"ERROR_LOG_{pc_tag}_{stamp}.txt")
+                has_err = os.path.exists(err_log_p)
+
+                if slug == "DUNG-KHAN-CAP":
+                    badge = "DỪNG KHẨN CẤP"
+                elif slug == "CO-LOI" or has_err:
+                    badge = "CÓ LỖI"
+                else:
+                    badge = "THÀNH CÔNG"
+
+                lbl = f"{time_label} [{badge}] ({pc_tag})"
+                dest_saved = os.path.join(os.path.normpath(dest_root.strip()), pc_tag)
+                if not os.path.exists(dest_saved):
+                    dest_saved = os.path.normpath(dest_root.strip())
+
+                found_sessions.append((stamp, lbl, {
+                    "full_log": full_log_p,
+                    "err_log": err_log_p if has_err else "",
+                    "dest_dir": dest_saved,
+                    "has_err": has_err
+                }))
+        except Exception:
+            return
+
+        if not found_sessions:
+            return
+
+        found_sessions.sort(key=lambda x: x[0], reverse=True)
+        for _, lbl, info in found_sessions:
+            if lbl not in self.session_info:
+                self.session_info[lbl] = info
+
+        if hasattr(self, "cb_sessions"):
+            vals = list(self.session_info.keys())
+            self.cb_sessions["values"] = vals
+            if vals and (not self.selected_session.get() or self.selected_session.get() not in self.session_info):
+                self.selected_session.set(vals[0])
 
     def tr(self, key: str) -> str:
         return LANG_TEXT[self.lang].get(key, key)
@@ -740,10 +994,27 @@ class AutoBackupProApp:
             self._save_config()
             self._rebuild_ui()
 
+    def switch_tab(self, tab_name: str):
+        self.active_tab = tab_name
+        th = self.th
+        if tab_name == "HOME":
+            self.page_exts.pack_forget()
+            self.page_home.pack(fill="both", expand=True)
+            self.btn_nav_home.config(bg=th["accent"], fg="#ffffff")
+            self.btn_nav_exts.config(bg=th["sidebar"], fg=th["fg_muted"])
+        else:
+            self.page_home.pack_forget()
+            self.page_exts.pack(fill="both", expand=True)
+            self.btn_nav_exts.config(bg=th["accent"], fg="#ffffff")
+            self.btn_nav_home.config(bg=th["sidebar"], fg=th["fg_muted"])
+
     def _rebuild_ui(self):
+        cur_tab = self.active_tab
         for widget in self.root.winfo_children():
             widget.destroy()
         self._build_ui()
+        if cur_tab != "HOME":
+            self.switch_tab(cur_tab)
 
     def _show_guide(self):
         CustomModal(
@@ -756,9 +1027,14 @@ class AutoBackupProApp:
         )
 
     def _on_overwrite_toggled(self):
-        if hasattr(self, "lbl_safe_banner"):
-            key = "safe_badge_ovw" if self.allow_overwrite_var.get() else "safe_badge_no_ovw"
-            self.lbl_safe_banner.config(text=self.tr(key))
+        if hasattr(self, "lbl_safe_banner") and hasattr(self, "safe_bar"):
+            is_all = self.overwrite_all_var.get()
+            key = "safe_badge_all" if is_all else "safe_badge_smart"
+            bg_c = self.th["warn_bg"] if is_all else self.th["safe_bg"]
+            fg_c = self.th["warn_fg"] if is_all else self.th["safe_fg"]
+            self.safe_bar.config(bg=bg_c)
+            self.lbl_safe_banner.config(text=self.tr(key), bg=bg_c, fg=fg_c)
+            self.chk_ovw_widget.config(bg=bg_c, activebackground=bg_c)
 
     def _compute_target_folder(self, src_raw: str, dest_root: str, pc_raw: str) -> str:
         pc_tag = re.sub(r'[\\/*?:"<>|]', "_", pc_raw.strip() or "MAY-A")
@@ -792,6 +1068,12 @@ class AutoBackupProApp:
     def _has_valid_inputs(self) -> bool:
         return bool(self.src_var.get().strip() and self.dest_var.get().strip())
 
+    def _on_dest_changed(self):
+        self._on_inputs_changed()
+        dest_val = self.dest_var.get().strip()
+        if dest_val and os.path.isdir(dest_val):
+            self._scan_existing_logs(dest_val)
+
     def _on_inputs_changed(self):
         if hasattr(self, "lbl_dest_preview"):
             self.lbl_dest_preview.config(text=self._get_dest_preview_text())
@@ -801,12 +1083,16 @@ class AutoBackupProApp:
         ready = self._has_valid_inputs()
         if hasattr(self, "btn_start"):
             if ready:
-                self.btn_start.config(bg=self.th["green"], fg="#ffffff")
+                self.btn_start.config(bg=self.th["accent"], fg="#ffffff")
+                if hasattr(self, "lbl_side_pill"):
+                    self.lbl_side_pill.config(text=f"●  {self.tr('pill_ready')}", fg=self.th["green"])
                 if self.status_key == "status_need_paths":
                     self.status_key = "status_ready"
-                    self.lbl_status.config(text=self._format_status(), fg=self.th["accent"])
+                    self.lbl_status.config(text=self._format_status(), fg=self.th["accent_cyan"])
             else:
                 self.btn_start.config(bg=self.th["btn_neutral"], fg=self.th["fg_muted"])
+                if hasattr(self, "lbl_side_pill"):
+                    self.lbl_side_pill.config(text=f"●  {self.tr('pill_need')}", fg=self.th["amber"])
                 if self.status_key == "status_ready":
                     self.status_key = "status_need_paths"
                     self.lbl_status.config(text=self._format_status(), fg=self.th["amber"])
@@ -857,7 +1143,6 @@ class AutoBackupProApp:
         self.root.title(f"{APP_NAME} v{APP_VERSION}")
         self.root.configure(bg=th["bg"])
 
-        # Gắn icon cho cả thanh tiêu đề lẫn Taskbar Windows bên dưới
         ico_path = get_resource_path("app_icon.ico")
         png_path = get_resource_path("logo.png")
         if os.path.exists(ico_path):
@@ -887,7 +1172,7 @@ class AutoBackupProApp:
             foreground=th["fg"],
             fieldbackground=th["table_bg"],
             borderwidth=0,
-            rowheight=25,
+            rowheight=24,
             font=("Segoe UI", 9)
         )
         style.configure(
@@ -897,69 +1182,125 @@ class AutoBackupProApp:
             relief="flat",
             font=("Segoe UI", 9, "bold")
         )
-        style.map("Pro.Treeview", background=[("selected", th["accent"])], foreground=[("selected", th["accent_fg"])])
+        style.map("Pro.Treeview", background=[("selected", th["accent"])], foreground=[("selected", "#ffffff")])
 
-        # --- HEADER BAR (GỌN SẠCH, KHÔNG HIỆN CHỮ TÁC GIẢ BÊN NGOÀI) ---
-        header = tk.Frame(self.root, bg=th["card"], height=60, padx=20, highlightbackground=th["card_border"], highlightthickness=1)
-        header.pack(fill="x")
-        header.pack_propagate(False)
+        shell = tk.Frame(self.root, bg=th["bg"])
+        shell.pack(fill="both", expand=True)
 
-        left_head = tk.Frame(header, bg=th["card"])
-        left_head.pack(side="left", pady=8)
+        # --- LEFT SIDEBAR (RÚT GỌN, KHÔNG LẶP LẠI NÚT MỞ LOG) ---
+        sidebar = tk.Frame(shell, bg=th["sidebar"], width=176, highlightbackground=th["card_border"], highlightthickness=1)
+        sidebar.pack(side="left", fill="y")
+        sidebar.pack_propagate(False)
 
-        top_title = tk.Frame(left_head, bg=th["card"])
-        top_title.pack(anchor="w")
-        tk.Label(top_title, text=f"⚡ {APP_NAME}", font=("Segoe UI", 13, "bold"), fg=th["fg"], bg=th["card"]).pack(side="left")
-        tk.Label(top_title, text=f" v{APP_VERSION} ", font=("Segoe UI", 8, "bold"), fg=th["accent_fg"], bg=th["accent"], padx=6).pack(side="left", padx=8)
+        brand_top = tk.Frame(sidebar, bg=th["sidebar"], padx=14, pady=14)
+        brand_top.pack(fill="x")
+        tk.Label(
+            brand_top, text="💾  BACKUP IT", font=("Segoe UI", 11, "bold"),
+            fg=th["accent_cyan"], bg=th["sidebar"], anchor="w"
+        ).pack(fill="x")
+        tk.Label(
+            brand_top, text=f"Phiên bản v{APP_VERSION}", font=("Segoe UI", 8),
+            fg=th["fg_muted"], bg=th["sidebar"], anchor="w"
+        ).pack(fill="x")
 
-        tk.Label(left_head, text=self.tr("subtitle"), font=("Segoe UI", 8), fg=th["fg_muted"], bg=th["card"]).pack(anchor="w")
+        nav_wrap = tk.Frame(sidebar, bg=th["sidebar"], padx=10, pady=4)
+        nav_wrap.pack(fill="x")
 
-        right_head = tk.Frame(header, bg=th["card"])
-        right_head.pack(side="right", pady=12)
+        self.btn_nav_home = tk.Button(
+            nav_wrap, text=self.tr("nav_home"), font=("Segoe UI", 9, "bold"),
+            bg=th["accent"], fg="#ffffff", relief="flat", anchor="w",
+            padx=12, pady=8, cursor="hand2",
+            command=lambda: self.switch_tab("HOME")
+        )
+        self.btn_nav_home.pack(fill="x", pady=(0, 4))
 
-        tk.Button(
-            right_head, text=self.tr("btn_update"), font=("Segoe UI", 9, "bold"),
-            bg=th["btn_neutral"], fg=th["accent"], relief="flat", padx=10, pady=4, cursor="hand2",
-            command=lambda: self.check_for_updates(silent=False)
-        ).pack(side="right", padx=(8, 0))
+        active_ext_cnt = len(self._get_active_blocked_exts())
+        self.btn_nav_exts = tk.Button(
+            nav_wrap, text=f"{self.tr('nav_exts')} ({active_ext_cnt})", font=("Segoe UI", 9, "bold"),
+            bg=th["sidebar"], fg=th["fg_muted"], relief="flat", anchor="w",
+            padx=12, pady=8, cursor="hand2",
+            command=lambda: self.switch_tab("EXTS")
+        )
+        self.btn_nav_exts.pack(fill="x", pady=(0, 4))
 
-        tk.Button(
-            right_head, text=self.tr("btn_guide"), font=("Segoe UI", 9, "bold"),
-            bg=th["btn_neutral"], fg=th["fg"], relief="flat", padx=10, pady=4, cursor="hand2",
-            command=self._show_guide
-        ).pack(side="right", padx=(8, 0))
+        for nav_key, cmd_fn in (
+            ("nav_guide", self._show_guide),
+            ("nav_update", lambda: self.check_for_updates(silent=False)),
+        ):
+            btn = tk.Button(
+                nav_wrap, text=self.tr(nav_key), font=("Segoe UI", 9, "bold"),
+                bg=th["sidebar"], fg=th["fg_muted"],
+                activebackground=th["card"], activeforeground=th["fg"],
+                relief="flat", anchor="w", padx=12, pady=8, cursor="hand2",
+                command=cmd_fn
+            )
+            btn.pack(fill="x", pady=(0, 4))
+            btn.bind("<Enter>", lambda e, b=btn: b.config(bg=th["card"], fg=th["fg"]))
+            btn.bind("<Leave>", lambda e, b=btn: b.config(bg=th["sidebar"], fg=th["fg_muted"]))
 
-        theme_box = tk.Frame(right_head, bg=th["input_bg"], padx=2, pady=2)
-        theme_box.pack(side="right", padx=(10, 0))
+        side_bottom = tk.Frame(sidebar, bg=th["sidebar"], padx=10, pady=12)
+        side_bottom.pack(side="bottom", fill="x")
+
+        theme_box = tk.Frame(side_bottom, bg=th["input_bg"], padx=2, pady=2)
+        theme_box.pack(fill="x", pady=(0, 10))
         for mode_code, mode_lbl in (("DARK", "🌙 Tối" if self.lang == "VN" else "🌙 Dark"),
                                     ("LIGHT", "☀️ Sáng" if self.lang == "VN" else "☀️ Light")):
             active = (self.theme_name == mode_code)
             tk.Button(
                 theme_box, text=mode_lbl, font=("Segoe UI", 8, "bold"),
                 bg=th["accent"] if active else th["input_bg"],
-                fg=th["accent_fg"] if active else th["fg_muted"],
-                relief="flat", padx=8, pady=3, cursor="hand2",
+                fg="#ffffff" if active else th["fg_muted"],
+                relief="flat", padx=6, pady=4, cursor="hand2",
                 command=lambda m=mode_code: self.switch_theme(m)
-            ).pack(side="left")
+            ).pack(side="left", fill="x", expand=True)
 
-        lang_box = tk.Frame(right_head, bg=th["input_bg"], padx=4, pady=3)
-        lang_box.pack(side="right")
-        create_vn_flag_button(lang_box, self.lang == "VN", th["accent"], lambda: self.switch_language("VN")).pack(side="left", padx=(0, 4))
-        create_uk_flag_button(lang_box, self.lang == "EN", th["accent"], lambda: self.switch_language("EN")).pack(side="left")
+        pill_txt = self.tr("pill_ready") if self._has_valid_inputs() else self.tr("pill_need")
+        pill_col = th["green"] if self._has_valid_inputs() else th["amber"]
+        self.lbl_side_pill = tk.Label(
+            side_bottom, text=f"●  {pill_txt}", font=("Segoe UI", 9, "bold"),
+            fg=pill_col, bg=th["sidebar"], anchor="w"
+        )
+        self.lbl_side_pill.pack(fill="x", padx=4)
 
-        # --- MAIN CONTAINER ---
-        body = tk.Frame(self.root, bg=th["bg"], padx=18, pady=8)
-        body.pack(fill="both", expand=True)
+        # --- MAIN RIGHT CONTAINER ---
+        main_area = tk.Frame(shell, bg=th["bg"], padx=16, pady=10)
+        main_area.pack(side="right", fill="both", expand=True)
 
-        # ROW 1: CHỌN NGUỒN - CHỌN ĐÍCH (HIỆN KÈM TÊN MÁY) - TÊN MÁY
-        cfg_grid = tk.Frame(body, bg=th["bg"])
+        # TOP HEADER BAR
+        top_bar = tk.Frame(main_area, bg=th["bg"])
+        top_bar.pack(fill="x", pady=(0, 8))
+
+        title_left = tk.Frame(top_bar, bg=th["bg"])
+        title_left.pack(side="left")
+
+        t_row = tk.Frame(title_left, bg=th["bg"])
+        t_row.pack(anchor="w")
+        tk.Label(t_row, text=APP_NAME, font=("Segoe UI", 15, "bold"), fg=th["fg"], bg=th["bg"]).pack(side="left")
+        tk.Label(t_row, text=f" v{APP_VERSION} ", font=("Segoe UI", 8, "bold"), fg="#ffffff", bg=th["accent"], padx=6).pack(side="left", padx=8)
+
+        tk.Label(title_left, text=self.tr("subtitle"), font=("Segoe UI", 9), fg=th["fg_muted"], bg=th["bg"]).pack(anchor="w")
+
+        lang_box = tk.Frame(top_bar, bg=th["card"], padx=6, pady=4, highlightbackground=th["card_border"], highlightthickness=1)
+        lang_box.pack(side="right", pady=4)
+        create_vn_flag_button(lang_box, self.lang == "VN", th["accent_cyan"], lambda: self.switch_language("VN")).pack(side="left", padx=(0, 5))
+        create_uk_flag_button(lang_box, self.lang == "EN", th["accent_cyan"], lambda: self.switch_language("EN")).pack(side="left")
+
+        # ======================================================================
+        # VIEW 1: TRANG CHỦ (DASHBOARD GỌN GÀNG)
+        # ======================================================================
+        self.page_home = tk.Frame(main_area, bg=th["bg"])
+        self.page_home.pack(fill="both", expand=True)
+
+        # ROW 1: NGUỒN -> ĐÍCH + TÊN MÁY
+        cfg_grid = tk.Frame(self.page_home, bg=th["bg"])
         cfg_grid.pack(fill="x", pady=(0, 6))
         cfg_grid.columnconfigure(0, weight=4)
-        cfg_grid.columnconfigure(1, weight=5)
-        cfg_grid.columnconfigure(2, weight=2)
+        cfg_grid.columnconfigure(1, weight=0)
+        cfg_grid.columnconfigure(2, weight=5)
+        cfg_grid.columnconfigure(3, weight=2)
 
-        c_src = self._card(cfg_grid, self.tr("lbl_src"))
-        c_src.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
+        c_src = self._card(cfg_grid, f"📁  {self.tr('lbl_src')}")
+        c_src.grid(row=0, column=0, sticky="nsew")
         src_row = tk.Frame(c_src, bg=th["card"])
         src_row.pack(fill="x", pady=(4, 0))
         tk.Entry(
@@ -968,21 +1309,23 @@ class AutoBackupProApp:
         ).pack(side="left", fill="x", expand=True)
         tk.Button(
             src_row, text=f"📂 {self.tr('btn_browse')}", font=("Segoe UI", 8, "bold"),
-            bg=th["accent"], fg=th["accent_fg"], relief="flat", padx=10, pady=5, cursor="hand2",
+            bg=th["btn_neutral"], fg=th["fg"], relief="flat", padx=10, pady=5, cursor="hand2",
             command=self._browse_source
         ).pack(side="right", padx=(6, 0))
 
-        c_dst = self._card(cfg_grid, self.tr("lbl_dest"))
-        c_dst.grid(row=0, column=1, sticky="nsew", padx=5)
+        tk.Label(cfg_grid, text="➔", font=("Segoe UI", 13, "bold"), fg=th["accent_cyan"], bg=th["bg"], padx=6).grid(row=0, column=1)
+
+        c_dst = self._card(cfg_grid, f"🔌  {self.tr('lbl_dest')}")
+        c_dst.grid(row=0, column=2, sticky="nsew", padx=(0, 6))
         dst_row = tk.Frame(c_dst, bg=th["card"])
         dst_row.pack(fill="x", pady=(4, 0))
         tk.Entry(
             dst_row, textvariable=self.dest_var, font=("Consolas", 10, "bold"),
-            bg=th["input_bg"], fg=th["accent"], insertbackground=th["fg"], relief="flat", bd=5
+            bg=th["input_bg"], fg=th["accent_cyan"], insertbackground=th["fg"], relief="flat", bd=5
         ).pack(side="left", fill="x", expand=True)
         tk.Button(
             dst_row, text=f"📂 {self.tr('btn_browse')}", font=("Segoe UI", 8, "bold"),
-            bg=th["accent"], fg=th["accent_fg"], relief="flat", padx=10, pady=5, cursor="hand2",
+            bg=th["btn_neutral"], fg=th["fg"], relief="flat", padx=10, pady=5, cursor="hand2",
             command=self._browse_dest
         ).pack(side="right", padx=(6, 0))
 
@@ -992,82 +1335,45 @@ class AutoBackupProApp:
         )
         self.lbl_dest_preview.pack(fill="x", pady=(3, 0))
 
-        c_pc = self._card(cfg_grid, self.tr("lbl_pc"))
-        c_pc.grid(row=0, column=2, sticky="nsew", padx=(5, 0))
+        c_pc = self._card(cfg_grid, f"💻  {self.tr('lbl_pc')}")
+        c_pc.grid(row=0, column=3, sticky="nsew")
         tk.Entry(
             c_pc, textvariable=self.pc_var, font=("Segoe UI", 10, "bold"),
             bg=th["input_bg"], fg=th["fg"], insertbackground=th["fg"], relief="flat", bd=5
         ).pack(fill="x", pady=(4, 0))
 
-        # ROW 2: BỘ LỌC ĐUÔI CẤM CHÉP KIỂU THẺ THÊM / XÓA
-        ext_card = self._card(body, "")
-        ext_card.pack(fill="x", pady=(0, 6))
+        # ROW 2: THANH CHẾ ĐỘ GHI ĐÈ + DÒNG TRẠNG THÁI ĐUÔI CẤM GỌN 1 DÒNG
+        is_all = self.overwrite_all_var.get()
+        init_bar_bg = th["warn_bg"] if is_all else th["safe_bg"]
+        init_bar_fg = th["warn_fg"] if is_all else th["safe_fg"]
 
-        ext_top = tk.Frame(ext_card, bg=th["card"])
-        ext_top.pack(fill="x")
+        self.safe_bar = tk.Frame(self.page_home, bg=init_bar_bg, padx=12, pady=6)
+        self.safe_bar.pack(fill="x", pady=(0, 6))
 
-        tk.Label(
-            ext_top, text=self.tr("lbl_blocked"), font=("Segoe UI", 8, "bold"),
-            fg=th["amber"], bg=th["card"]
-        ).pack(side="left")
-
-        tk.Button(
-            ext_top, text=self.tr("btn_load_ext"), font=("Segoe UI", 8, "bold"),
-            bg=th["btn_neutral"], fg=th["btn_neutral_fg"], relief="flat", padx=9, pady=3, cursor="hand2",
-            command=self._load_blocked_ext_ui
-        ).pack(side="right", padx=(5, 0))
-
-        tk.Button(
-            ext_top, text=self.tr("btn_save_ext"), font=("Segoe UI", 8, "bold"),
-            bg=th["accent"], fg=th["accent_fg"], relief="flat", padx=10, pady=3, cursor="hand2",
-            command=self._save_blocked_ext_ui
-        ).pack(side="right", padx=(8, 0))
-
-        tk.Button(
-            ext_top, text=self.tr("btn_add_ext"), font=("Segoe UI", 8, "bold"),
-            bg=th["green"], fg="#ffffff", relief="flat", padx=10, pady=3, cursor="hand2",
-            command=self._add_ext_chip
-        ).pack(side="right", padx=(4, 0))
-
-        ext_entry = tk.Entry(
-            ext_top, textvariable=self.new_ext_var, font=("Consolas", 9, "bold"),
-            bg=th["input_bg"], fg=th["fg"], insertbackground=th["fg"], relief="flat", bd=4, width=12
-        )
-        ext_entry.pack(side="right", padx=(8, 0))
-        ext_entry.bind("<Return>", lambda e: self._add_ext_chip())
-
-        self.chips_container = tk.Frame(ext_card, bg=th["card"])
-        self.chips_container.pack(fill="x", pady=(4, 0))
-        self._render_ext_chips()
-
-        # ROW 3: THANH CHẾ ĐỘ AN TOÀN + NÚT TÍCH CHO PHÉP GHI ĐÈ FILE CŨ (MẶC ĐỊNH KHÔNG TÍCH)
-        safe_bar = tk.Frame(body, bg=th["safe_bg"], padx=12, pady=5)
-        safe_bar.pack(fill="x", pady=(0, 6))
-
-        safe_key = "safe_badge_ovw" if self.allow_overwrite_var.get() else "safe_badge_no_ovw"
         self.lbl_safe_banner = tk.Label(
-            safe_bar, text=self.tr(safe_key),
-            font=("Segoe UI", 8, "bold"), fg=th["safe_fg"], bg=th["safe_bg"], anchor="w"
+            self.safe_bar,
+            text=self.tr("safe_badge_all" if is_all else "safe_badge_smart"),
+            font=("Segoe UI", 8, "bold"), fg=init_bar_fg, bg=init_bar_bg, anchor="w"
         )
         self.lbl_safe_banner.pack(side="left", fill="x", expand=True)
 
-        chk_ovw = tk.Checkbutton(
-            safe_bar,
-            text=self.tr("chk_overwrite"),
-            variable=self.allow_overwrite_var,
+        self.chk_ovw_widget = tk.Checkbutton(
+            self.safe_bar,
+            text=self.tr("chk_overwrite_all"),
+            variable=self.overwrite_all_var,
             command=self._on_overwrite_toggled,
             font=("Segoe UI", 8, "bold"),
             fg="#fbbf24" if self.theme_name == "DARK" else "#92400e",
-            bg=th["safe_bg"],
-            activebackground=th["safe_bg"],
+            bg=init_bar_bg,
+            activebackground=init_bar_bg,
             activeforeground="#fbbf24",
             selectcolor=th["input_bg"],
             cursor="hand2"
         )
-        chk_ovw.pack(side="right")
+        self.chk_ovw_widget.pack(side="right")
 
-        # ROW 4: 6 THẺ SỐ LIỆU TÁCH RỜI CO GIÃN + DUNG LƯỢNG KB (TRỎ CHUỘT HIỆN MB / GB)
-        stats_grid = tk.Frame(body, bg=th["bg"])
+        # ROW 3: 6 THẺ SỐ LIỆU TÁCH RỜI CO GIÃN
+        stats_grid = tk.Frame(self.page_home, bg=th["bg"])
         stats_grid.pack(fill="x", pady=(0, 6))
         for i in range(6):
             stats_grid.columnconfigure(i, weight=1, uniform="stat_cols")
@@ -1081,20 +1387,20 @@ class AutoBackupProApp:
 
         size_display = f"{format_kb(self.bytes_copied)} / {format_kb(self.bytes_to_copy)}"
         self.lbl_size, size_box_widgets = self._stat_card(
-            stats_grid, 4, self.tr("stat_size"), size_display, th["accent"], return_widgets=True
+            stats_grid, 4, self.tr("stat_size"), size_display, th["accent_cyan"], return_widgets=True
         )
         HoverSizeTooltip(size_box_widgets, self._get_size_tooltip_text, th)
 
         self.lbl_error = self._stat_card(stats_grid, 5, self.tr("stat_error"), f"{self.stat_error:,}", th["red"])
 
-        # ROW 5: THANH TIẾN TRÌNH % + CỤM NÚT ĐIỀU KHIỂN + NÚT MỞ FILE LOG & THƯ MỤC ĐÃ LƯU
-        prog_card = self._card(body, "")
+        # ROW 4: THANH TIẾN TRÌNH % + NÚT ĐIỀU KHIỂN + TRUY CẬP NHANH LỊCH SỬ & LOG
+        prog_card = self._card(self.page_home, "")
         prog_card.pack(fill="x", pady=(0, 6))
 
         top_prog = tk.Frame(prog_card, bg=th["card"])
         top_prog.pack(fill="x", pady=(0, 5))
 
-        init_status_color = th["amber"] if (self.is_paused or not self._has_valid_inputs()) else th["accent"]
+        init_status_color = th["amber"] if (self.is_paused or not self._has_valid_inputs()) else th["accent_cyan"]
         self.lbl_status = tk.Label(
             top_prog, text=self._format_status(), font=("Segoe UI", 9, "bold"),
             fg=init_status_color, bg=th["card"], anchor="w"
@@ -1103,7 +1409,7 @@ class AutoBackupProApp:
 
         self.lbl_pct = tk.Label(
             top_prog, text=f"{self.progress_pct:.1f}%", font=("Segoe UI", 11, "bold"),
-            fg=th["green"], bg=th["card"]
+            fg=th["accent_cyan"], bg=th["card"]
         )
         self.lbl_pct.pack(side="right")
 
@@ -1113,14 +1419,13 @@ class AutoBackupProApp:
         )
         self.progress.pack(fill="x", pady=(0, 7))
 
-        # Hàng nút chạy / tạm dừng / dừng khẩn cấp
         btn_row = tk.Frame(prog_card, bg=th["card"])
         btn_row.pack(fill="x", pady=(0, 6))
 
         can_start_visual = (not self.is_running) and self._has_valid_inputs()
         self.btn_start = tk.Button(
             btn_row, text=self.tr("btn_start"), font=("Segoe UI", 10, "bold"),
-            bg=th["green"] if can_start_visual else th["btn_neutral"],
+            bg=th["accent"] if can_start_visual else th["btn_neutral"],
             fg="#ffffff" if can_start_visual else th["fg_muted"],
             relief="flat", padx=18, pady=7, cursor="hand2",
             state="disabled" if self.is_running else "normal",
@@ -1129,8 +1434,8 @@ class AutoBackupProApp:
         self.btn_start.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
         pause_text = self.tr("btn_resume") if self.is_paused else self.tr("btn_pause")
-        pause_bg = th["accent"] if self.is_paused else (th["amber"] if self.is_running else th["btn_neutral"])
-        pause_fg = th["accent_fg"] if self.is_paused else ("#ffffff" if self.is_running else th["fg_muted"])
+        pause_bg = th["accent_cyan"] if self.is_paused else (th["amber"] if self.is_running else th["btn_neutral"])
+        pause_fg = "#0b1120" if self.is_paused else ("#ffffff" if self.is_running else th["fg_muted"])
 
         self.btn_pause = tk.Button(
             btn_row, text=pause_text, font=("Segoe UI", 10, "bold"),
@@ -1152,34 +1457,33 @@ class AutoBackupProApp:
         )
         self.btn_stop.pack(side="right")
 
-        # Hàng nút truy cập nhanh: Chọn đợt backup + Mở File Log + Mở Log Lỗi + Mở Thư Mục Đã Lưu
         quick_bar = tk.Frame(prog_card, bg=th["input_bg"], padx=10, pady=5)
         quick_bar.pack(fill="x")
 
         tk.Label(quick_bar, text=self.tr("session_lbl"), font=("Segoe UI", 8, "bold"), fg=th["fg_muted"], bg=th["input_bg"]).pack(side="left")
-        self.cb_sessions = ttk.Combobox(quick_bar, textvariable=self.selected_session, values=list(self.session_info.keys()), state="readonly", width=33)
+        self.cb_sessions = ttk.Combobox(quick_bar, textvariable=self.selected_session, values=list(self.session_info.keys()), state="readonly", width=36)
         self.cb_sessions.pack(side="left", padx=8)
 
         tk.Button(
-            quick_bar, text=self.tr("btn_open_dest"), font=("Segoe UI", 9, "bold"),
-            bg=th["accent"], fg=th["accent_fg"], relief="flat", padx=12, pady=4, cursor="hand2",
+            quick_bar, text=self.tr("btn_open_dest"), font=("Segoe UI", 8, "bold"),
+            bg=th["accent"], fg="#ffffff", relief="flat", padx=10, pady=4, cursor="hand2",
             command=self._open_saved_folder
-        ).pack(side="right", padx=(6, 0))
+        ).pack(side="right", padx=(5, 0))
 
         tk.Button(
-            quick_bar, text=self.tr("btn_open_err"), font=("Segoe UI", 9, "bold"),
-            bg=th["btn_neutral"], fg=th["amber"], relief="flat", padx=12, pady=4, cursor="hand2",
+            quick_bar, text=self.tr("btn_open_err"), font=("Segoe UI", 8, "bold"),
+            bg=th["btn_neutral"], fg=th["amber"], relief="flat", padx=10, pady=4, cursor="hand2",
             command=self._open_selected_error_log
-        ).pack(side="right", padx=(6, 0))
+        ).pack(side="right", padx=(5, 0))
 
         tk.Button(
-            quick_bar, text=self.tr("btn_open_log"), font=("Segoe UI", 9, "bold"),
-            bg=th["green"], fg="#ffffff", relief="flat", padx=12, pady=4, cursor="hand2",
+            quick_bar, text=self.tr("btn_open_log"), font=("Segoe UI", 8, "bold"),
+            bg=th["green"], fg="#ffffff", relief="flat", padx=10, pady=4, cursor="hand2",
             command=self._open_selected_full_log
         ).pack(side="right")
 
-        # ROW 6: BẢNG DANH SÁCH FILE CHI TIẾT
-        tbl_card = self._card(body, "")
+        # ROW 5: BẢNG NHẬT KÝ FILE CHI TIẾT + THANH TÓM TẮT ĐUÔI CẤM BÊN DƯỚI
+        tbl_card = self._card(self.page_home, "")
         tbl_card.pack(fill="both", expand=True)
 
         tbl_wrap = tk.Frame(tbl_card, bg=th["table_bg"])
@@ -1197,13 +1501,13 @@ class AutoBackupProApp:
         self.tree.heading("status", text=self.tr("col_status"), anchor="w")
         self.tree.heading("time", text=self.tr("col_time"), anchor="center")
 
-        self.tree.column("file", width=460, anchor="w")
-        self.tree.column("size", width=110, anchor="e")
-        self.tree.column("status", width=210, anchor="w")
-        self.tree.column("time", width=160, anchor="center")
+        self.tree.column("file", width=420, anchor="w")
+        self.tree.column("size", width=105, anchor="e")
+        self.tree.column("status", width=165, anchor="w")
+        self.tree.column("time", width=155, anchor="center")
 
         self.tree.tag_configure("new", foreground=th["green"])
-        self.tree.tag_configure("overwrite", foreground=th["accent"])
+        self.tree.tag_configure("overwrite", foreground=th["accent_cyan"])
         self.tree.tag_configure("error", background=th["row_err_bg"], foreground=th["red"])
 
         self.tree.pack(fill="both", expand=True)
@@ -1212,6 +1516,106 @@ class AutoBackupProApp:
             self.tree.insert("", "end", values=rec[:4], tags=(rec[4],))
         if self.records:
             self.tree.yview_moveto(1.0)
+
+        # Dòng tóm tắt đuôi file cấm gọn gàng ở đáy Trang chủ (bấm để nhảy sang Tab Đuôi file cấm)
+        ext_footer = tk.Frame(self.page_home, bg=th["card"], padx=10, pady=4, highlightbackground=th["card_border"], highlightthickness=1)
+        ext_footer.pack(fill="x", pady=(6, 0))
+        self.lbl_ext_pill = tk.Label(
+            ext_footer, text="", font=("Segoe UI", 8, "bold"),
+            fg=th["amber"], bg=th["card"], anchor="w", cursor="hand2"
+        )
+        self.lbl_ext_pill.pack(fill="x")
+        self.lbl_ext_pill.bind("<Button-1>", lambda e: self.switch_tab("EXTS"))
+
+        # ======================================================================
+        # VIEW 2: TAB QUẢN LÝ ĐUÔI FILE KHÔNG CHO PHÉP SAO LƯU
+        # ======================================================================
+        self.page_exts = tk.Frame(main_area, bg=th["bg"])
+
+        ext_hdr = self._card(self.page_exts, "")
+        ext_hdr.pack(fill="x", pady=(0, 8))
+
+        tk.Label(
+            ext_hdr, text=f"🚫  {self.tr('ext_tab_title')}",
+            font=("Segoe UI", 12, "bold"), fg=th["amber"], bg=th["card"], anchor="w"
+        ).pack(fill="x")
+        tk.Label(
+            ext_hdr, text=self.tr("ext_tab_sub"),
+            font=("Segoe UI", 8), fg=th["fg_muted"], bg=th["card"], anchor="w"
+        ).pack(fill="x", pady=(2, 8))
+
+        ctrl_row = tk.Frame(ext_hdr, bg=th["card"])
+        ctrl_row.pack(fill="x")
+
+        ext_in = tk.Entry(
+            ctrl_row, textvariable=self.new_ext_var, font=("Consolas", 10, "bold"),
+            bg=th["input_bg"], fg=th["fg"], insertbackground=th["fg"], relief="flat", bd=5, width=18
+        )
+        ext_in.pack(side="left")
+        ext_in.bind("<Return>", lambda e: self._add_ext_from_manager())
+
+        tk.Button(
+            ctrl_row, text=self.tr("btn_add_ext"), font=("Segoe UI", 8, "bold"),
+            bg=th["green"], fg="#ffffff", relief="flat", padx=12, pady=5, cursor="hand2",
+            command=self._add_ext_from_manager
+        ).pack(side="left", padx=(6, 12))
+
+        tk.Button(
+            ctrl_row, text=self.tr("btn_check_all"), font=("Segoe UI", 8, "bold"),
+            bg=th["btn_neutral"], fg=th["green"], relief="flat", padx=10, pady=5, cursor="hand2",
+            command=lambda: self._toggle_all_exts(True)
+        ).pack(side="left", padx=(0, 6))
+
+        tk.Button(
+            ctrl_row, text=self.tr("btn_uncheck_all"), font=("Segoe UI", 8, "bold"),
+            bg=th["btn_neutral"], fg=th["amber"], relief="flat", padx=10, pady=5, cursor="hand2",
+            command=lambda: self._toggle_all_exts(False)
+        ).pack(side="left", padx=(0, 6))
+
+        tk.Button(
+            ctrl_row, text=self.tr("btn_load_catalog"), font=("Segoe UI", 8, "bold"),
+            bg=th["btn_neutral"], fg=th["accent_cyan"], relief="flat", padx=10, pady=5, cursor="hand2",
+            command=self._populate_full_preset_exts
+        ).pack(side="left")
+
+        tk.Button(
+            ctrl_row, text=self.tr("btn_load_ext"), font=("Segoe UI", 8, "bold"),
+            bg=th["btn_neutral"], fg=th["btn_neutral_fg"], relief="flat", padx=10, pady=5, cursor="hand2",
+            command=self._load_blocked_ext_ui
+        ).pack(side="right", padx=(6, 0))
+
+        tk.Button(
+            ctrl_row, text=self.tr("btn_save_ext"), font=("Segoe UI", 8, "bold"),
+            bg=th["accent"], fg="#ffffff", relief="flat", padx=12, pady=5, cursor="hand2",
+            command=self._save_blocked_ext_ui
+        ).pack(side="right")
+
+        # Khung cuộn chứa danh sách phân nhóm đuôi file
+        scroll_box = tk.Frame(self.page_exts, bg=th["bg"])
+        scroll_box.pack(fill="both", expand=True)
+
+        ext_cv = tk.Canvas(scroll_box, bg=th["bg"], highlightthickness=0)
+        ext_sb = ttk.Scrollbar(scroll_box, orient="vertical", command=ext_cv.yview)
+        self.ext_grid_inner = tk.Frame(ext_cv, bg=th["bg"])
+
+        self.ext_grid_inner.bind(
+            "<Configure>",
+            lambda e: ext_cv.configure(scrollregion=ext_cv.bbox("all"))
+        )
+        win_id = ext_cv.create_window((0, 0), window=self.ext_grid_inner, anchor="nw")
+        ext_cv.bind("<Configure>", lambda e: ext_cv.itemconfig(win_id, width=e.width))
+        ext_cv.configure(yscrollcommand=ext_sb.set)
+
+        ext_cv.pack(side="left", fill="both", expand=True)
+        ext_sb.pack(side="right", fill="y")
+
+        def _on_wheel(event):
+            ext_cv.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+        ext_cv.bind("<Enter>", lambda e: ext_cv.bind_all("<MouseWheel>", _on_wheel))
+        ext_cv.bind("<Leave>", lambda e: ext_cv.unbind_all("<MouseWheel>"))
+
+        self._render_ext_manager_grid()
 
     def _card(self, parent, title: str) -> tk.Frame:
         th = self.th
@@ -1243,11 +1647,13 @@ class AutoBackupProApp:
         chosen = filedialog.askdirectory(initialdir=self.src_var.get() or "D:\\")
         if chosen:
             self.src_var.set(os.path.normpath(chosen))
+            self._save_config()
 
     def _browse_dest(self):
         chosen = filedialog.askdirectory(initialdir=self.dest_var.get() or self.usb_root)
         if chosen:
             self.dest_var.set(os.path.normpath(chosen))
+            self._save_config()
 
     def _open_saved_folder(self):
         sess = self.selected_session.get()
@@ -1305,14 +1711,18 @@ class AutoBackupProApp:
         if not self.is_paused:
             self.is_paused = True
             self.pause_event.clear()
-            self.btn_pause.config(text=self.tr("btn_resume"), bg=self.th["accent"], fg=self.th["accent_fg"])
+            self.btn_pause.config(text=self.tr("btn_resume"), bg=self.th["accent_cyan"], fg="#0b1120")
             self.lbl_status.config(fg=self.th["amber"])
+            if hasattr(self, "lbl_side_pill"):
+                self.lbl_side_pill.config(text=f"●  {self.tr('pill_paused')}", fg=self.th["amber"])
             self._set_status("status_paused", pct=f"{self.progress_pct:.1f}")
         else:
             self.is_paused = False
             self.pause_event.set()
             self.btn_pause.config(text=self.tr("btn_pause"), bg=self.th["amber"], fg="#ffffff")
-            self.lbl_status.config(fg=self.th["accent"])
+            self.lbl_status.config(fg=self.th["accent_cyan"])
+            if hasattr(self, "lbl_side_pill"):
+                self.lbl_side_pill.config(text=f"●  {self.tr('pill_running')}", fg=self.th["accent_cyan"])
 
     def stop_backup(self):
         if self.is_running:
@@ -1344,10 +1754,11 @@ class AutoBackupProApp:
             CustomModal(self.root, self.th, "Lỗi đường dẫn Đích", self.tr("err_same_path"), ok_text=self.tr("btn_close"))
             return
 
-        blocked_exts = set(self.blocked_exts_list)
-        self._write_blocked_extensions_file(self.blocked_exts_list, self.blocked_ext_path)
+        self._save_config()
+        blocked_exts = self._get_active_blocked_exts()
+        self._write_extension_states_file(self.ext_states, self.blocked_ext_path)
 
-        allow_overwrite = bool(self.allow_overwrite_var.get())
+        force_overwrite_all = bool(self.overwrite_all_var.get())
         pc_tag = re.sub(r'[\\/*?:"<>|]', "_", self.pc_var.get().strip() or "MAY-A")
         final_dest = self._compute_target_folder(src_raw, dest_root, pc_tag)
         log_dir = os.path.join(dest_root, "_LOGS")
@@ -1381,22 +1792,26 @@ class AutoBackupProApp:
         self.btn_start.config(state="disabled", bg=self.th["btn_neutral"], fg=self.th["fg_muted"])
         self.btn_pause.config(state="normal", text=self.tr("btn_pause"), bg=self.th["amber"], fg="#ffffff", cursor="hand2")
         self.btn_stop.config(state="normal", bg=self.th["red"], fg="#ffffff", cursor="hand2")
-        self.lbl_status.config(fg=self.th["accent"])
+        self.lbl_status.config(fg=self.th["accent_cyan"])
+        if hasattr(self, "lbl_side_pill"):
+            self.lbl_side_pill.config(text=f"●  {self.tr('pill_running')}", fg=self.th["accent_cyan"])
         self._set_status("status_scanning")
 
         threading.Thread(
             target=self._backup_worker,
-            args=(os.path.normpath(src_raw), final_dest, log_dir, pc_tag, session_dt, session_time_str, file_stamp, blocked_exts, allow_overwrite, 6),
+            args=(os.path.normpath(src_raw), final_dest, log_dir, pc_tag, session_dt, session_time_str, file_stamp, blocked_exts, force_overwrite_all, 6),
             daemon=True
         ).start()
 
     def _set_status(self, key: str, **kwargs):
         self.status_key = key
         self.status_kwargs = kwargs
-        self.root.after(0, lambda: self.lbl_status.config(text=self._format_status()))
+        self.root.after(0, lambda: self.lbl_status.config(text=self._format_status()) if self.lbl_status.winfo_exists() else None)
 
     def _refresh_counters(self):
         def _upd():
+            if not self.lbl_scanned.winfo_exists():
+                return
             v_scan = f"{self.stat_scanned:,}"
             v_exist = f"{self.stat_existing:,}"
             v_blk = f"{self.stat_blocked:,}"
@@ -1421,8 +1836,9 @@ class AutoBackupProApp:
         self.records.append(rec)
 
         def _ins():
-            self.tree.insert("", "end", values=rec[:4], tags=(tag,))
-            self.tree.yview_moveto(1.0)
+            if self.tree.winfo_exists():
+                self.tree.insert("", "end", values=rec[:4], tags=(tag,))
+                self.tree.yview_moveto(1.0)
         self.root.after(0, _ins)
 
     def _fast_chunked_copy(self, src_lp: str, dst_lp: str):
@@ -1449,7 +1865,7 @@ class AutoBackupProApp:
 
     def _backup_worker(self, src_root: str, dst_root: str, log_dir: str, pc_tag: str,
                        session_dt: datetime.datetime, session_time_str: str,
-                       file_stamp: str, blocked_exts: set[str], allow_overwrite: bool, workers: int):
+                       file_stamp: str, blocked_exts: set[str], force_overwrite_all: bool, workers: int):
         import concurrent.futures
 
         skip_dirs = {
@@ -1513,9 +1929,12 @@ class AutoBackupProApp:
                                 is_overwrite = False
                                 if not os.path.exists(dst_lp):
                                     need_copy = True
-                                elif allow_overwrite:
+                                elif force_overwrite_all:
+                                    need_copy = True
+                                    is_overwrite = True
+                                else:
                                     d_stat = os.stat(dst_lp)
-                                    if s_stat.st_size != d_stat.st_size or abs(s_stat.st_mtime - d_stat.st_mtime) > 2.0:
+                                    if s_stat.st_size != d_stat.st_size or (s_stat.st_mtime - d_stat.st_mtime) > 2.0:
                                         need_copy = True
                                         is_overwrite = True
 
@@ -1604,15 +2023,15 @@ class AutoBackupProApp:
         if self.stop_flag:
             result_slug = "DUNG-KHAN-CAP"
             result_title = "DỪNG KHẨN CẤP BỞI NGƯỜI DÙNG"
-            session_dropdown_lbl = f"{session_time_str} [DỪNG KHẨN CẤP]"
+            session_dropdown_lbl = f"{session_time_str} [DỪNG KHẨN CẤP] ({pc_tag})"
         elif self.stat_error > 0:
             result_slug = "CO-LOI"
             result_title = f"HOÀN TẤT NHƯNG CÓ {self.stat_error} FILE/THƯ MỤC LỖI"
-            session_dropdown_lbl = f"{session_time_str} [CÓ {self.stat_error} LỖI]"
+            session_dropdown_lbl = f"{session_time_str} [CÓ {self.stat_error} LỖI] ({pc_tag})"
         else:
             result_slug = "THANH-CONG"
             result_title = "HOÀN TẤT THÀNH CÔNG 100% (KHÔNG CÓ LỖI)"
-            session_dropdown_lbl = f"{session_time_str} [THÀNH CÔNG]"
+            session_dropdown_lbl = f"{session_time_str} [THÀNH CÔNG] ({pc_tag})"
 
         full_log_path = os.path.join(log_dir, f"LOG_{result_slug}_{pc_tag}_{file_stamp}.txt")
         err_log_path = os.path.join(log_dir, f"ERROR_LOG_{pc_tag}_{file_stamp}.txt") if copy_errors else ""
@@ -1632,7 +2051,7 @@ class AutoBackupProApp:
                 f.write(f"  * Tổng thời gian chạy    : {duration_str}\n")
                 f.write(f"  * Thư mục / Ổ đĩa Nguồn  : {src_root}\n")
                 f.write(f"  * Thư mục Đích đã lưu    : {dst_root}\n")
-                f.write(f"  * Chế độ ghi đè file cũ  : {'CÓ CHO PHÉP GHI ĐÈ' if allow_overwrite else 'KHÔNG GHI ĐÈ (CHỈ CHÉP FILE MỚI)'}\n")
+                f.write(f"  * Chế độ ghi đè          : {'GHI ĐÈ TẤT CẢ 100% FILE' if force_overwrite_all else 'MẶC ĐỊNH (CHÉP MỚI & GHI ĐÈ FILE SỬA ĐỔI)'}\n")
                 f.write(f"  * Đuôi file cấm chép     : {', '.join(sorted(blocked_exts)) or '(Không có)'}\n")
                 f.write("----------------------------------------------------------------------------------------------------\n")
                 f.write(f"  * Tổng file đã quét      : {self.stat_scanned:,} file\n")
@@ -1686,23 +2105,33 @@ class AutoBackupProApp:
             self.is_running = False
             self.is_paused = False
 
-            self.session_info[session_dropdown_lbl] = {
-                "full_log": full_log_path,
-                "err_log": err_log_path,
-                "dest_dir": dst_root,
-                "has_err": bool(copy_errors)
+            updated_sessions = {
+                session_dropdown_lbl: {
+                    "full_log": full_log_path,
+                    "err_log": err_log_path,
+                    "dest_dir": dst_root,
+                    "has_err": bool(copy_errors)
+                }
             }
+            updated_sessions.update(self.session_info)
+            self.session_info = updated_sessions
             self.selected_session.set(session_dropdown_lbl)
             self.cb_sessions["values"] = list(self.session_info.keys())
 
             can_start_now = self._has_valid_inputs()
             self.btn_start.config(
                 state="normal",
-                bg=self.th["green"] if can_start_now else self.th["btn_neutral"],
+                bg=self.th["accent"] if can_start_now else self.th["btn_neutral"],
                 fg="#ffffff" if can_start_now else self.th["fg_muted"]
             )
             self.btn_pause.config(state="disabled", text=self.tr("btn_pause"), bg=self.th["btn_neutral"], fg=self.th["fg_muted"], cursor="arrow")
             self.btn_stop.config(state="disabled", bg=self.th["btn_neutral"], fg=self.th["fg_muted"], cursor="arrow")
+
+            if hasattr(self, "lbl_side_pill"):
+                self.lbl_side_pill.config(
+                    text=f"●  {self.tr('pill_ready') if can_start_now else self.tr('pill_need')}",
+                    fg=self.th["green"] if can_start_now else self.th["amber"]
+                )
 
             if self.stop_flag:
                 self.lbl_status.config(fg=self.th["red"])
@@ -1724,13 +2153,30 @@ class AutoBackupProApp:
         self.root.after(0, _finish_ui)
 
     # ==========================================================================
-    # KIỂM TRA & CẬP NHẬT PORTABLE TỪ GITHUB (AnhBaoPC/AUTO-BACKUP-3NN)
+    # KIỂM TRA & CẬP NHẬT THEO TÊN PHIÊN BẢN + GIAO DIỆN TẢI + TỰ XÓA BẢN CŨ
     # ==========================================================================
     def check_for_updates(self, silent: bool = False):
         url = self.config.get("update_manifest_url", DEFAULT_UPDATE_URL).strip()
         if not url:
             return
         threading.Thread(target=self._update_worker, args=(url, silent), daemon=True).start()
+
+    def _fetch_github_file_date(self, file_path_in_repo: str) -> str:
+        import urllib.request
+
+        try:
+            api_url = f"https://api.github.com/repos/{GITHUB_REPO}/commits?path={file_path_in_repo}&per_page=1"
+            req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                commits = json.loads(resp.read().decode("utf-8"))
+                if commits and isinstance(commits, list):
+                    iso_dt = commits[0]["commit"]["committer"]["date"]
+                    dt_utc = datetime.datetime.strptime(iso_dt, "%Y-%m-%dT%H:%M:%SZ")
+                    dt_vn = dt_utc + datetime.timedelta(hours=7)
+                    return dt_vn.strftime("%d/%m/%Y %H:%M")
+        except Exception:
+            pass
+        return "Không rõ"
 
     def _fetch_manifest(self, url: str) -> dict:
         import urllib.request
@@ -1748,7 +2194,7 @@ class AutoBackupProApp:
                 else:
                     target_uri = Path(u).as_uri()
                 req = urllib.request.Request(target_uri, headers={"User-Agent": "Mozilla/5.0"})
-                with urllib.request.urlopen(req, timeout=6) as resp:
+                with urllib.request.urlopen(req, timeout=8) as resp:
                     return json.loads(resp.read().decode("utf-8"))
             except Exception as e:
                 last_err = e
@@ -1760,30 +2206,45 @@ class AutoBackupProApp:
             remote_ver = data.get("version", APP_VERSION).strip()
             exe_url = data.get("exe_url", "").strip()
             changelog = data.get("changelog", "")
+            release_date = data.get("release_date", "").strip()
+
+            target_fname = data.get("exe_name", "").strip()
+            if not target_fname:
+                if exe_url:
+                    target_fname = os.path.basename(exe_url.split("?")[0])
+                if not target_fname or not target_fname.lower().endswith(".exe"):
+                    target_fname = f"{APP_NAME}_v{remote_ver}.exe"
+
+            if not release_date:
+                release_date = self._fetch_github_file_date(target_fname)
 
             r_parts = [int(x) for x in remote_ver.split(".")]
             l_parts = [int(x) for x in APP_VERSION.split(".")]
 
             if r_parts > l_parts and exe_url:
-                self.root.after(0, lambda: self._confirm_update(remote_ver, exe_url, changelog))
+                self.root.after(0, lambda: self._confirm_update(remote_ver, exe_url, target_fname, release_date, changelog))
             elif not silent:
                 self.root.after(0, lambda: CustomModal(
                     self.root, self.th,
                     self.tr("update_latest_title"),
-                    self.tr("update_latest_msg").format(ver=APP_VERSION),
+                    self.tr("update_latest_msg").format(ver=APP_VERSION, rdate=release_date),
                     ok_text=self.tr("btn_close")
                 ))
         except Exception as e:
             if not silent:
                 self.root.after(0, lambda: CustomModal(
-                    self.root, self.th, self.tr("update_err_title"), str(e), ok_text=self.tr("btn_close")
+                    self.root, self.th, self.tr("update_err_title"),
+                    f"Lỗi kiểm tra file version.json trên GitHub:\n{e}\n\nHãy đảm bảo bạn đã upload cả file .exe mới và version.json lên GitHub.",
+                    ok_text=self.tr("btn_close")
                 ))
 
-    def _confirm_update(self, remote_ver: str, exe_url: str, changelog: str):
+    def _confirm_update(self, remote_ver: str, exe_url: str, target_fname: str, release_date: str, changelog: str):
         modal = CustomModal(
             self.root, self.th,
             self.tr("update_avail_title").format(ver=remote_ver),
-            self.tr("update_avail_msg").format(cur=APP_VERSION, ver=remote_ver, log=changelog),
+            self.tr("update_avail_msg").format(
+                cur=APP_VERSION, ver=remote_ver, rdate=release_date, fname=target_fname, log=changelog
+            ),
             ok_text=self.tr("btn_ok"),
             cancel_text=self.tr("btn_cancel"),
             confirm=True
@@ -1792,40 +2253,122 @@ class AutoBackupProApp:
             if not getattr(sys, "frozen", False):
                 CustomModal(
                     self.root, self.th, "Thông báo",
-                    "Bạn đang chạy trực tiếp file .py. Hãy chạy Build_Portable.bat để xuất ra file .exe Portable trước khi dùng tính năng tự ghi đè!",
+                    "Bạn đang chạy trực tiếp file .py. Hãy chạy Build_Portable.bat để đóng gói ra file .exe trước khi dùng tính năng tự cập nhật!",
                     ok_text=self.tr("btn_close")
                 )
                 return
-            self._set_status("status_updating", ver=remote_ver)
-            threading.Thread(target=self._swap_exe, args=(exe_url,), daemon=True).start()
+            dlg = UpdateDownloadDialog(self.root, self.th, remote_ver, target_fname, release_date)
+            threading.Thread(
+                target=self._download_and_replace_exe,
+                args=(exe_url, target_fname, dlg),
+                daemon=True
+            ).start()
 
-    def _swap_exe(self, exe_url: str):
+    def _download_and_replace_exe(self, exe_url: str, target_fname: str, dlg: UpdateDownloadDialog):
         import urllib.request
 
-        try:
-            cur_exe = sys.executable
-            new_exe = os.path.join(self.app_dir, f"{APP_NAME}_new.exe")
-            bat_file = os.path.join(self.app_dir, "_update_portable.bat")
+        cur_exe = os.path.abspath(sys.executable)
+        cur_dir = os.path.dirname(cur_exe)
+        new_exe_path = os.path.join(cur_dir, target_fname)
+        part_path = new_exe_path + ".part"
 
+        try:
+            stamp = int(time.time())
             if exe_url.startswith(("http://", "https://")):
                 sep = "&" if "?" in exe_url else "?"
-                target_uri = f"{exe_url}{sep}t={int(time.time())}"
+                target_uri = f"{exe_url}{sep}t={stamp}"
             else:
                 target_uri = Path(exe_url).as_uri()
 
             req = urllib.request.Request(target_uri, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=30) as resp, open(new_exe, "wb") as out_f:
-                shutil.copyfileobj(resp, out_f)
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                total_size = int(resp.headers.get("Content-Length", "0") or 0)
+                downloaded = 0
+                start_t = time.time()
+                last_ui_t = 0.0
 
+                with open(part_path, "wb") as out_f:
+                    while True:
+                        chunk = resp.read(256 * 1024)
+                        if not chunk:
+                            break
+                        out_f.write(chunk)
+                        downloaded += len(chunk)
+                        now_t = time.time()
+                        if now_t - last_ui_t >= 0.08 or (total_size > 0 and downloaded >= total_size):
+                            last_ui_t = now_t
+                            elapsed = max(0.05, now_t - start_t)
+                            speed = downloaded / elapsed
+                            pct = (downloaded / total_size * 100.0) if total_size > 0 else 50.0
+                            self.root.after(0, lambda p=pct, d=downloaded, t=total_size, s=speed: dlg.update_progress(p, d, t, s))
+
+            # Kiểm tra tính hợp lệ của file .exe tải về (tránh trường hợp tải nhầm trang HTML 404)
+            with open(part_path, "rb") as chk_f:
+                magic = chk_f.read(2)
+            if magic != b"MZ" or os.path.getsize(part_path) < 500_000:
+                try:
+                    os.remove(part_path)
+                except Exception:
+                    pass
+                raise RuntimeError("File tải về từ GitHub không phải file .exe hợp lệ (có thể sai tên file trong version.json hoặc file chưa được commit lên nhánh main).")
+
+            pid = os.getpid()
+            bat_file = os.path.join(tempfile.gettempdir(), f"usb_backup_upd_{stamp}.bat")
+
+            # Nếu trùng tên với bản cũ thì ghi đè; nếu khác tên (v1.2 -> v2.6) thì xóa sạch file cũ và chạy file mới
+            same_file = (os.path.normcase(cur_exe) == os.path.normcase(new_exe_path))
+            if same_file:
+                swap_cmds = (
+                    f'move /y "{part_path}" "{cur_exe}" >nul\n'
+                )
+            else:
+                swap_cmds = (
+                    f'if exist "{new_exe_path}" del /f /q "{new_exe_path}" >nul 2>&1\n'
+                    f'move /y "{part_path}" "{new_exe_path}" >nul\n'
+                    f'if exist "{cur_exe}" del /f /q "{cur_exe}" >nul 2>&1\n'
+                )
+
+            bat_script = (
+                "@echo off\n"
+                "set /a tries=0\n"
+                ":wait_proc\n"
+                f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul\n'
+                "if not errorlevel 1 (\n"
+                "    set /a tries+=1\n"
+                "    if %tries% LSS 20 (\n"
+                "        timeout /t 1 /nobreak >nul\n"
+                "        goto wait_proc\n"
+                "    )\n"
+                ")\n"
+                "timeout /t 1 /nobreak >nul\n"
+                f"{swap_cmds}"
+                'set "_MEIPASS2="\n'
+                'set "PYINSTALLER_RESET_ENVIRONMENT=1"\n'
+                f'start "" "{new_exe_path}"\n'
+                'del /f /q "%~f0"\n'
+            )
             with open(bat_file, "w", encoding="utf-8") as f:
-                f.write(f'@echo off\ntimeout /t 2 /nobreak >nul\nmove /y "{new_exe}" "{cur_exe}" >nul\nstart "" "{cur_exe}"\ndel "%~f0"\n')
+                f.write(bat_script)
 
             subprocess.Popen(["cmd.exe", "/c", bat_file], creationflags=subprocess.CREATE_NO_WINDOW)
             self.root.after(0, self.root.destroy)
+
         except Exception as e:
-            self.root.after(0, lambda: CustomModal(
-                self.root, self.th, self.tr("update_err_title"), f"Lỗi tải bản cập nhật:\n{e}", ok_text=self.tr("btn_close")
-            ))
+            if os.path.exists(part_path):
+                try:
+                    os.remove(part_path)
+                except Exception:
+                    pass
+
+            def _show_err():
+                if dlg.winfo_exists():
+                    dlg.destroy()
+                CustomModal(
+                    self.root, self.th, self.tr("update_err_title"),
+                    f"Không thể tải bản cập nhật:\n{e}",
+                    ok_text=self.tr("btn_close")
+                )
+            self.root.after(0, _show_err)
 
 
 if __name__ == "__main__":
