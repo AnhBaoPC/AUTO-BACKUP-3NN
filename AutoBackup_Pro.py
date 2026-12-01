@@ -22,7 +22,7 @@ except Exception:
 if os.name == "nt":
     try:
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AnhBaoIT3NN.USBAUTOBACKUPIT.App.270")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AnhBaoIT3NN.USBAUTOBACKUPIT.App.271")
     except Exception:
         pass
 
@@ -30,13 +30,12 @@ if os.name == "nt":
 # CẤU HÌNH PHIÊN BẢN & REPO GITHUB CHÍNH THỨC
 # ==============================================================================
 APP_NAME = "USB-A.UTO-B.ACKUP-IT"
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.7.1"
 AUTHOR_TAG = "by ANH BAO IT 3NN"
 
 GITHUB_REPO = "AnhBaoPC/AUTO-BACKUP-3NN"
 DEFAULT_UPDATE_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json"
 
-# Danh mục toàn bộ đuôi file không cần sao lưu (Mặc định nạp tất cả khi mở lần đầu)
 EXT_CATALOG_GROUPS = [
     ("Hệ thống & Cài đặt", [
         ".dll", ".sys", ".drv", ".ocx", ".cpl", ".msi", ".cab", ".msp", ".msu", ".inf", ".cat"
@@ -71,6 +70,8 @@ LANG_TEXT = {
         "btn_open_log": "📄 Mở File Log",
         "btn_open_err": "⚠️ Mở Log Lỗi",
         "btn_open_dest": "📂 Mở Thư Mục Đã Lưu",
+        "btn_open_log_dir": "🗂️ Mở Thư Mục _LOGS",
+        "btn_rescan_logs": "🔄 Quét lại Log",
         "btn_goto_logs": "📋 Chi tiết Log ➔",
         "lbl_src": "THƯ MỤC / Ổ ĐĨA NGUỒN (BẮT BUỘC)",
         "lbl_dest": "THƯ MỤC ĐÍCH TRÊN Ổ DI ĐỘNG (BẮT BUỘC)",
@@ -88,7 +89,7 @@ LANG_TEXT = {
         "btn_export_file": "📤 Xuất thành file",
         "btn_load_ext": "📂 Nạp từ file",
         "log_tab_title": "LỊCH SỬ CÁC ĐỢT BACKUP & NHẬT KÝ CHI TIẾT",
-        "log_tab_sub": "Chọn tên file đợt backup bên dưới để mở File Log, kiểm tra Log Lỗi hoặc mở Thư mục đã lưu",
+        "log_tab_sub": "Tự động quét toàn bộ các file log cũ và mới trong thư mục _LOGS để đối chiếu nhanh",
         "chk_overwrite_all": "Ghi đè tất cả file (kể cả file chưa thay đổi)",
         "safe_badge_smart": "🛡️ MẶC ĐỊNH: CHÉP FILE MỚI & GHI ĐÈ FILE CÓ SỬA ĐỔI — KHÔNG XÓA FILE ĐÍCH",
         "safe_badge_all": "⚠️ CHẾ ĐỘ GHI ĐÈ TẤT CẢ: GHI ĐÈ TOÀN BỘ 100% FILE TỪ NGUỒN SANG ĐÍCH",
@@ -149,17 +150,14 @@ LANG_TEXT = {
         "guide_content": (
             "I. QUY TRÌNH SAO LƯU & ĐỐI CHIẾU LỊCH SỬ ĐỢT BACKUP\n"
             "1. Chọn Nguồn & Đích: Phần mềm tự gắn thêm Tên Máy vào thư mục đích và tự nạp lại toàn bộ các đợt backup cũ từ thư mục _LOGS theo tên file chuẩn (VD: LOG_THANH-CONG_ANHBAO-PC_2026-11-30_22-08-20).\n"
-            "2. Tab [Lịch sử & Log]: Xem trước trực tiếp nội dung file log, mở File Log bằng Notepad, mở Log Lỗi hoặc mở Thư mục đã lưu.\n"
+            "2. Tab [Lịch sử & Log]: Xem trước trực tiếp nội dung file log, mở File Log bằng Notepad, mở Log Lỗi, mở Thư mục đã lưu hoặc mở thẳng Thư mục _LOGS.\n"
             "3. Tab [Đuôi file cấm]:\n"
             "   • Mặc định nạp tất cả các đuôi hệ thống/rác thường gặp. Tích chọn để chặn, bỏ tích để tắt tạm thời.\n"
             "   • Mọi thay đổi được tự động nhớ trên máy (không tạo file rác cạnh file .exe). Bấm [Xuất thành file] nếu muốn chép cấu hình sang máy khác.\n\n"
             "II. CÁCH ĐÓNG GÓI & UP LÊN GITHUB ĐỂ TỰ CẬP NHẬT KHÔNG LỖI\n"
             f"Kho GitHub: https://github.com/{GITHUB_REPO}\n"
-            "• Bước 1: Tăng số APP_VERSION ở đầu file AutoBackup_Pro.py (VD: \"2.7.0\" -> \"2.8.0\") rồi bấm Ctrl + S.\n"
-            f"• Bước 2: Chạy Build_Portable.bat -> Thư mục Release_Portable sẽ xuất ra đúng 2 file:\n"
-            f"     1) {APP_NAME}_v2.8.0.exe  (tên file có kèm số phiên bản)\n"
-            "     2) version.json  (đã tự ghi sẵn số phiên bản, ngày giờ build và link tải đúng tên file mới)\n"
-            "• Bước 3: Lên GitHub -> [Add file] -> [Upload files] -> kéo thả ĐỒNG THỜI cả 2 file trên -> bấm [Commit changes]."
+            "• Bước 1: Tăng số APP_VERSION ở đầu file AutoBackup_Pro.py (VD: \"2.7.1\" -> \"2.8.0\") rồi bấm Ctrl + S.\n"
+            "• Bước 2: Chạy Build_Portable.bat -> Tự động xuất 2 file vào Release_Portable và đẩy thẳng lên GitHub."
         )
     },
     "EN": {
@@ -172,6 +170,8 @@ LANG_TEXT = {
         "btn_open_log": "📄 Open Full Log",
         "btn_open_err": "⚠️ Error Log",
         "btn_open_dest": "📂 Open Saved Folder",
+        "btn_open_log_dir": "🗂️ Open _LOGS Folder",
+        "btn_rescan_logs": "🔄 Rescan Logs",
         "btn_goto_logs": "📋 View Logs ➔",
         "lbl_src": "SOURCE DRIVE / FOLDER (REQUIRED)",
         "lbl_dest": "PORTABLE DESTINATION FOLDER (REQUIRED)",
@@ -189,7 +189,7 @@ LANG_TEXT = {
         "btn_export_file": "📤 Export to File",
         "btn_load_ext": "📂 Import File",
         "log_tab_title": "BACKUP SESSIONS HISTORY & LOG VIEWER",
-        "log_tab_sub": "Select a backup session file below to inspect its log, view errors, or open the saved destination folder",
+        "log_tab_sub": "Automatically scans all old and new log files inside the _LOGS folder",
         "chk_overwrite_all": "Overwrite all files (including unchanged files)",
         "safe_badge_smart": "🛡️ DEFAULT: APPEND NEW & OVERWRITE MODIFIED FILES — NEVER DELETE DESTINATION",
         "safe_badge_all": "⚠️ FORCE OVERWRITE ALL: OVERWRITING 100% OF FILES FROM SOURCE TO DESTINATION",
@@ -249,8 +249,8 @@ LANG_TEXT = {
         "guide_title": f"{APP_NAME} USER GUIDE",
         "guide_content": (
             "1. Zero Clutter: Settings are stored in Windows AppData so no extra files appear next to the .exe.\n"
-            "2. History & Logs Tab: View full backup log filenames (LOG_THANH-CONG_...), inspect logs, or open saved folders.\n"
-            "3. Blocked Exts Tab: Loads all presets by default, remembers check states across restarts, and lets you export to JSON."
+            "2. History & Logs Tab: View all old and new backup logs, inspect contents, or open the _LOGS folder.\n"
+            "3. Blocked Exts Tab: Loads all presets by default, remembers check states across restarts, and exports to JSON."
         )
     }
 }
@@ -321,7 +321,6 @@ def get_app_dir() -> str:
 
 
 def get_internal_storage_dir() -> str:
-    """Lưu cấu hình nội bộ trong AppData của Windows để không sinh file rác cạnh file .exe."""
     base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or tempfile.gettempdir()
     target = os.path.join(base, "ANH_BAO_IT_3NN", "USB-AUTO-BACKUP-IT")
     os.makedirs(target, exist_ok=True)
@@ -632,7 +631,6 @@ class AutoBackupProApp:
         self.storage_dir = get_internal_storage_dir()
         self.usb_root = os.path.splitdrive(self.app_dir)[0] or "E:"
 
-        # Lưu cấu hình & trạng thái đuôi file vào AppData nội bộ -> KHÔNG tạo file rác cạnh file .exe
         self.config_path = os.path.join(self.storage_dir, "backup_config.json")
         self.blocked_ext_path = os.path.join(self.storage_dir, "blocked_extensions.json")
 
@@ -645,10 +643,8 @@ class AutoBackupProApp:
         self.pc_var = tk.StringVar(value=os.environ.get("COMPUTERNAME", "MAY-A"))
         self.new_ext_var = tk.StringVar(value="")
 
-        # Mặc định (False): Chép file mới + Ghi đè file sửa đổi. Khi tích (True): Ghi đè TẤT CẢ file.
         self.overwrite_all_var = tk.BooleanVar(value=False)
 
-        # Trạng thái danh sách đuôi file: Mặc định nạp tất cả & tự nhớ chính xác từng ô đã tích
         self.ext_states: dict[str, bool] = self._load_extension_states()
         self.ext_check_vars: dict[str, tk.BooleanVar] = {}
 
@@ -685,14 +681,12 @@ class AutoBackupProApp:
         self.root.minsize(1000, 680)
         self._build_ui()
 
-        # Đóng màn hình Loading ngay sau khi giao diện đã dựng xong
         if pyi_splash is not None:
             try:
                 pyi_splash.close()
             except Exception:
                 pass
 
-        # Quét lịch sử _LOGS trên luồng nền để không gây khựng/treo nhẹ lúc khởi động
         if self.dest_var.get().strip():
             threading.Thread(
                 target=self._scan_existing_logs,
@@ -770,7 +764,6 @@ class AutoBackupProApp:
             except Exception:
                 pass
 
-        # Lần đầu khởi động: mặc định nạp TẤT CẢ các đuôi mẫu
         default_states = {ext: True for ext in ALL_CATALOG_EXTS}
         self._write_extension_states_file(default_states, self.blocked_ext_path)
         return default_states
@@ -976,60 +969,114 @@ class AutoBackupProApp:
             CustomModal(self.root, self.th, "Lỗi nạp file", str(e), ok_text=self.tr("btn_close"))
 
     # ==========================================================================
-    # TỰ QUÉT & NẠP TOÀN BỘ LỊCH SỬ ĐỢT BACKUP TỪ THƯ MỤC _LOGS (CHẠY NỀN)
+    # TỰ QUÉT & NẠP TOÀN BỘ LỊCH SỬ ĐỢT BACKUP TỪ THƯ MỤC _LOGS
     # ==========================================================================
-    def _scan_existing_logs(self, dest_root: str):
+    def _find_logs_dirs(self, dest_root: str) -> list[str]:
+        candidates = []
         if not dest_root:
-            return
-        log_dir = os.path.join(dest_root.strip(), "_LOGS")
-        if not os.path.isdir(log_dir):
-            return
+            return candidates
+        norm_dst = os.path.normpath(dest_root.strip())
+        for d in (
+            os.path.join(norm_dst, "_LOGS"),
+            os.path.join(os.path.dirname(norm_dst), "_LOGS"),
+        ):
+            if os.path.isdir(d) and d not in candidates:
+                candidates.append(d)
+        return candidates
 
-        found_sessions: list[tuple[str, str, dict]] = []
-        try:
-            for fname in os.listdir(log_dir):
-                m = re.match(r"^LOG_(THANH-CONG|CO-LOI|DUNG-KHAN-CAP)_(.+?)_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})\.txt$", fname)
-                if not m:
-                    continue
-                _, pc_tag, stamp = m.groups()
-                full_log_p = os.path.join(log_dir, fname)
-                err_log_p = os.path.join(log_dir, f"ERROR_LOG_{pc_tag}_{stamp}.txt")
-                has_err = os.path.exists(err_log_p)
-
-                # Giữ nguyên tên file chuẩn kèm thời gian: LOG_THANH-CONG_ANHBAO-PC_2026-11-30_22-08-20
-                lbl = os.path.splitext(fname)[0]
-                dest_saved = os.path.join(os.path.normpath(dest_root.strip()), pc_tag)
-                if not os.path.exists(dest_saved):
-                    dest_saved = os.path.normpath(dest_root.strip())
-
-                found_sessions.append((stamp, lbl, {
-                    "full_log": full_log_p,
-                    "err_log": err_log_p if has_err else "",
-                    "dest_dir": dest_saved,
-                    "has_err": has_err
-                }))
-        except Exception:
+    def _scan_existing_logs(self, dest_root: str, keep_current_selection: bool = True):
+        log_dirs = self._find_logs_dirs(dest_root)
+        if not log_dirs:
             return
 
-        if not found_sessions:
-            return
+        found_sessions: list[tuple[float, str, dict]] = []
+        seen_labels = set()
+
+        for log_dir in log_dirs:
+            base_backup_dir = os.path.dirname(log_dir)
+            try:
+                for fname in os.listdir(log_dir):
+                    if not fname.lower().endswith(".txt"):
+                        continue
+                    if fname.upper().startswith("ERROR_LOG_"):
+                        continue
+
+                    full_log_p = os.path.join(log_dir, fname)
+                    lbl = os.path.splitext(fname)[0]
+                    if lbl in seen_labels:
+                        continue
+                    seen_labels.add(lbl)
+
+                    m = re.match(r"^LOG_(?:THANH-CONG|CO-LOI|DUNG-KHAN-CAP)_(.+?)_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})$", lbl)
+                    if m:
+                        pc_tag, stamp = m.groups()
+                        err_log_p = os.path.join(log_dir, f"ERROR_LOG_{pc_tag}_{stamp}.txt")
+                        dest_saved = os.path.join(base_backup_dir, pc_tag)
+                        if not os.path.exists(dest_saved):
+                            dest_saved = base_backup_dir
+                    else:
+                        err_log_p = ""
+                        dest_saved = base_backup_dir
+
+                    has_err = bool(err_log_p and os.path.exists(err_log_p))
+                    try:
+                        mtime = os.path.getmtime(full_log_p)
+                    except Exception:
+                        mtime = 0.0
+
+                    found_sessions.append((mtime, lbl, {
+                        "full_log": full_log_p,
+                        "err_log": err_log_p if has_err else "",
+                        "dest_dir": dest_saved,
+                        "has_err": has_err
+                    }))
+            except Exception:
+                continue
 
         found_sessions.sort(key=lambda x: x[0], reverse=True)
 
         def _apply_sessions():
+            rebuilt: dict[str, dict] = {}
             for _, lbl, info in found_sessions:
-                if lbl not in self.session_info:
-                    self.session_info[lbl] = info
+                rebuilt[lbl] = info
+            for old_lbl, old_info in self.session_info.items():
+                if old_lbl not in rebuilt and os.path.exists(old_info.get("full_log", "")):
+                    rebuilt[old_lbl] = old_info
 
+            self.session_info = rebuilt
             vals = list(self.session_info.keys())
             if hasattr(self, "cb_sessions") and self.cb_sessions.winfo_exists():
                 self.cb_sessions["values"] = vals
             if hasattr(self, "cb_sessions_tab") and self.cb_sessions_tab.winfo_exists():
                 self.cb_sessions_tab["values"] = vals
-            if vals and (not self.selected_session.get() or self.selected_session.get() not in self.session_info):
-                self.selected_session.set(vals[0])
+
+            cur = self.selected_session.get()
+            if vals:
+                if not keep_current_selection or not cur or cur not in self.session_info:
+                    self.selected_session.set(vals[0])
+                else:
+                    self._refresh_log_preview_pane()
 
         self.root.after(0, _apply_sessions)
+
+    def _manual_rescan_logs(self):
+        dest_val = self.dest_var.get().strip()
+        if not dest_val:
+            CustomModal(self.root, self.th, self.tr("err_missing_title"), self.tr("err_missing_msg"), ok_text=self.tr("btn_close"))
+            return
+        threading.Thread(target=self._scan_existing_logs, args=(dest_val, True), daemon=True).start()
+
+    def _open_logs_folder(self):
+        dest_root = self.dest_var.get().strip()
+        log_dirs = self._find_logs_dirs(dest_root)
+        if log_dirs:
+            os.startfile(log_dirs[0])
+        elif dest_root:
+            log_dir = os.path.join(os.path.normpath(dest_root), "_LOGS")
+            os.makedirs(log_dir, exist_ok=True)
+            os.startfile(log_dir)
+        else:
+            CustomModal(self.root, self.th, self.tr("err_missing_title"), self.tr("err_missing_msg"), ok_text=self.tr("btn_close"))
 
     def _refresh_log_preview_pane(self):
         if not hasattr(self, "txt_log_viewer") or not self.txt_log_viewer.winfo_exists():
@@ -1048,7 +1095,7 @@ class AutoBackupProApp:
             except Exception as e:
                 self.txt_log_viewer.insert("1.0", f"Không thể đọc file log: {e}")
         else:
-            self.txt_log_viewer.insert("1.0", "Chưa có dữ liệu nhật ký. Hãy chọn Thư mục Đích đã backup hoặc chạy một đợt sao lưu mới.")
+            self.txt_log_viewer.insert("1.0", "Chưa có dữ liệu nhật ký. Hãy chọn Thư mục Đích đã backup hoặc bấm [🔄 Quét lại Log].")
         self.txt_log_viewer.configure(state="disabled")
 
     def tr(self, key: str) -> str:
@@ -1087,6 +1134,12 @@ class AutoBackupProApp:
         elif tab_name == "LOGS":
             self.page_logs.pack(fill="both", expand=True)
             self.btn_nav_logs.config(bg=th["accent"], fg="#ffffff")
+            if self.dest_var.get().strip():
+                threading.Thread(
+                    target=self._scan_existing_logs,
+                    args=(self.dest_var.get().strip(), True),
+                    daemon=True
+                ).start()
             self._refresh_log_preview_pane()
 
     def _rebuild_ui(self):
@@ -1153,7 +1206,7 @@ class AutoBackupProApp:
         self._on_inputs_changed()
         dest_val = self.dest_var.get().strip()
         if dest_val and os.path.isdir(dest_val):
-            threading.Thread(target=self._scan_existing_logs, args=(dest_val,), daemon=True).start()
+            threading.Thread(target=self._scan_existing_logs, args=(dest_val, True), daemon=True).start()
 
     def _on_inputs_changed(self):
         if hasattr(self, "lbl_dest_preview"):
@@ -1375,7 +1428,7 @@ class AutoBackupProApp:
         create_uk_flag_button(lang_box, self.lang == "EN", th["accent_cyan"], lambda: self.switch_language("EN")).pack(side="left")
 
         # ======================================================================
-        # VIEW 1: TRANG CHỦ (DASHBOARD GỌN GÀNG, ĐỦ TÊN FILE ĐỢT BACKUP)
+        # VIEW 1: TRANG CHỦ
         # ======================================================================
         self.page_home = tk.Frame(main_area, bg=th["bg"])
         self.page_home.pack(fill="both", expand=True)
@@ -1481,7 +1534,7 @@ class AutoBackupProApp:
 
         self.lbl_error = self._stat_card(stats_grid, 5, self.tr("stat_error"), f"{self.stat_error:,}", th["red"])
 
-        # THANH TIẾN TRÌNH % + NÚT ĐIỀU KHIỂN + THANH CHỌN TÊN FILE ĐỢT BACKUP RỘNG RÃI
+        # THANH TIẾN TRÌNH % + NÚT ĐIỀU KHIỂN + THANH CHỌN TÊN FILE ĐỢT BACKUP
         prog_card = self._card(self.page_home, "")
         prog_card.pack(fill="x", pady=(0, 6))
 
@@ -1545,7 +1598,6 @@ class AutoBackupProApp:
         )
         self.btn_stop.pack(side="right")
 
-        # Thanh Đợt backup giãn tối đa chiều ngang để hiển thị đủ tên file LOG_THANH-CONG_ANHBAO-PC_...
         quick_bar = tk.Frame(prog_card, bg=th["input_bg"], padx=10, pady=5)
         quick_bar.pack(fill="x")
 
@@ -1703,7 +1755,7 @@ class AutoBackupProApp:
         self._render_ext_manager_grid()
 
         # ======================================================================
-        # VIEW 3: TAB LỊCH SỬ & LOG (CHỨA CỤM NÚT MỞ LOG & XEM NHANH NỘI DUNG LOG)
+        # VIEW 3: TAB LỊCH SỬ & LOG (ĐẦY ĐỦ FILE CŨ/MỚI + NÚT MỞ THƯ MỤC _LOGS)
         # ======================================================================
         self.page_logs = tk.Frame(main_area, bg=th["bg"])
 
@@ -1723,6 +1775,13 @@ class AutoBackupProApp:
         log_sel_row.pack(fill="x", pady=(0, 8))
 
         tk.Label(log_sel_row, text=self.tr("session_lbl"), font=("Segoe UI", 9, "bold"), fg=th["fg"], bg=th["card"]).pack(side="left")
+
+        tk.Button(
+            log_sel_row, text=self.tr("btn_rescan_logs"), font=("Segoe UI", 8, "bold"),
+            bg=th["btn_neutral"], fg=th["accent_cyan"], relief="flat", padx=12, pady=4, cursor="hand2",
+            command=self._manual_rescan_logs
+        ).pack(side="right", padx=(8, 0))
+
         self.cb_sessions_tab = ttk.Combobox(
             log_sel_row, textvariable=self.selected_session,
             values=list(self.session_info.keys()), state="readonly", font=("Consolas", 10, "bold")
@@ -1734,19 +1793,25 @@ class AutoBackupProApp:
 
         tk.Button(
             log_btn_row, text=self.tr("btn_open_log"), font=("Segoe UI", 9, "bold"),
-            bg=th["green"], fg="#ffffff", relief="flat", padx=16, pady=6, cursor="hand2",
+            bg=th["green"], fg="#ffffff", relief="flat", padx=14, pady=6, cursor="hand2",
             command=self._open_selected_full_log
         ).pack(side="left", padx=(0, 8))
 
         tk.Button(
             log_btn_row, text=self.tr("btn_open_err"), font=("Segoe UI", 9, "bold"),
-            bg=th["btn_neutral"], fg=th["amber"], relief="flat", padx=16, pady=6, cursor="hand2",
+            bg=th["btn_neutral"], fg=th["amber"], relief="flat", padx=14, pady=6, cursor="hand2",
             command=self._open_selected_error_log
         ).pack(side="left", padx=(0, 8))
 
         tk.Button(
+            log_btn_row, text=self.tr("btn_open_log_dir"), font=("Segoe UI", 9, "bold"),
+            bg=th["btn_neutral"], fg=th["accent_cyan"], relief="flat", padx=14, pady=6, cursor="hand2",
+            command=self._open_logs_folder
+        ).pack(side="left", padx=(0, 8))
+
+        tk.Button(
             log_btn_row, text=self.tr("btn_open_dest"), font=("Segoe UI", 9, "bold"),
-            bg=th["accent"], fg="#ffffff", relief="flat", padx=16, pady=6, cursor="hand2",
+            bg=th["accent"], fg="#ffffff", relief="flat", padx=14, pady=6, cursor="hand2",
             command=self._open_saved_folder
         ).pack(side="left")
 
@@ -1826,13 +1891,7 @@ class AutoBackupProApp:
         if log_file and os.path.exists(log_file):
             os.startfile(log_file)
         else:
-            dest_root = self.dest_var.get().strip()
-            if dest_root:
-                log_dir = os.path.join(dest_root, "_LOGS")
-                os.makedirs(log_dir, exist_ok=True)
-                os.startfile(log_dir)
-            else:
-                CustomModal(self.root, self.th, self.tr("err_missing_title"), self.tr("err_missing_msg"), ok_text=self.tr("btn_close"))
+            self._open_logs_folder()
 
     def _open_selected_error_log(self):
         sess = self.selected_session.get()
@@ -1843,13 +1902,7 @@ class AutoBackupProApp:
         elif sess in self.session_info and not info.get("has_err", False):
             CustomModal(self.root, self.th, self.tr("no_err_title"), self.tr("no_err_msg"), ok_text=self.tr("btn_close"))
         else:
-            dest_root = self.dest_var.get().strip()
-            if dest_root:
-                log_dir = os.path.join(dest_root, "_LOGS")
-                os.makedirs(log_dir, exist_ok=True)
-                os.startfile(log_dir)
-            else:
-                CustomModal(self.root, self.th, self.tr("err_missing_title"), self.tr("err_missing_msg"), ok_text=self.tr("btn_close"))
+            self._open_logs_folder()
 
     # ==========================================================================
     # TẠM DỪNG / TIẾP TỤC CHÉP & DỪNG KHẨN CẤP
@@ -2179,7 +2232,6 @@ class AutoBackupProApp:
             result_slug = "THANH-CONG"
             result_title = "HOÀN TẤT THÀNH CÔNG 100% (KHÔNG CÓ LỖI)"
 
-        # Tên file log & nhãn hiển thị chuẩn: LOG_THANH-CONG_ANHBAO-PC_2026-11-30_22-08-20
         session_dropdown_lbl = f"LOG_{result_slug}_{pc_tag}_{file_stamp}"
         full_log_path = os.path.join(log_dir, f"{session_dropdown_lbl}.txt")
         err_log_path = os.path.join(log_dir, f"ERROR_LOG_{pc_tag}_{file_stamp}.txt") if copy_errors else ""
@@ -2269,6 +2321,10 @@ class AutoBackupProApp:
             if hasattr(self, "cb_sessions_tab"):
                 self.cb_sessions_tab["values"] = vals
             self._refresh_log_preview_pane()
+
+            # Quét lại toàn bộ thư mục _LOGS để gom đủ tất cả các bản log cũ lẫn mới
+            dest_root_cur = os.path.dirname(log_dir)
+            threading.Thread(target=self._scan_existing_logs, args=(dest_root_cur, True), daemon=True).start()
 
             can_start_now = self._has_valid_inputs()
             self.btn_start.config(
